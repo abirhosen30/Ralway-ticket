@@ -1,6 +1,6 @@
 # System Overview
 
-> **Status:** Proposed · **Owner:** Architecture · **Last updated:** 2026-12-11
+> **Status:** Proposed · **Owner:** Architecture · **Last updated:** 2026-12-12
 
 This document describes the v1 system structure: context, containers, modules, dependency rules, key flows, and deployment view. It is the entry point for architecture reviews.
 
@@ -8,10 +8,12 @@ Related decisions:
 
 - [ADR-0003: Modular monolith](../decisions/ADR-0003-modular-monolith.md)
 - [ADR-0004: MongoDB Atlas and transactional consistency](../decisions/ADR-0004-mongodb-and-transactions.md)
-- [ADR-0005: REST, OpenAPI, and shared contracts](../decisions/ADR-0005-rest-openapi-contracts.md)
+- [ADR-0005: REST, OpenAPI, and generated client contracts](../decisions/ADR-0005-rest-openapi-contracts.md)
 - [ADR-0006: Operator-ready tenancy](../decisions/ADR-0006-operator-ready-tenancy.md)
 - [ADR-0009: Vercel and Atlas deployment](../decisions/ADR-0009-vercel-and-atlas-deployment.md)
 - [ADR-0010: Seat inventory and 100-seat constraint](../decisions/ADR-0010-seat-inventory-and-capacity.md)
+- [ADR-0012: Separate server and client projects](../decisions/ADR-0012-separate-client-server-and-openapi-contracts.md)
+- [ADR-0013: Better Auth, JWT, and RBAC](../decisions/ADR-0013-better-auth-jwt-and-rbac.md)
 
 ---
 
@@ -21,7 +23,7 @@ Related decisions:
 |---|---|
 | No double booking | Transactional seat allocation, partial unique indexes, concurrency tests. |
 | Single operator now, multi later | `Operator` entity and operator-scoped access paths from day one. |
-| Small team | One deployable API, one web app, shared TypeScript contracts. |
+| Small team | One deployable API (`server/`), one web app (`client/`), OpenAPI-first generated TypeScript contracts. |
 | Vercel serverless hosting | Stateless functions, connection reuse, no long-running request work, no WebSockets. |
 | MongoDB Atlas | Multi-document transactions, application-enforced referential integrity, index discipline. |
 | Security and audit | Server-side authorization, immutable audit events, least privilege, PII minimization. |
@@ -112,7 +114,7 @@ flowchart TB
 
 ### Request routing
 
-Prefer serving the API under the same site origin as the web app (for example, `/api/*` rewritten to the API deployment) so refresh cookies remain first-party. If separate origins are used, configure `SameSite`, CORS, and CSRF explicitly. The final routing configuration is part of Phase 1/ADR-0009 follow-up.
+Prefer serving the API under the same site origin or same-site subdomains as the web app (for example, `/api/*` rewritten to `server/`, or `app.<domain>` + `api.<domain>` with Better Auth `crossSubDomainCookies`) so session cookies remain first-party. If separate origins are used (e.g., separate Vercel preview URLs), configure `SameSite=None; Secure`, explicit `CORS` (`credentials: true`), Better Auth `trustedOrigins`, and origin-based CSRF checks. The final routing configuration is part of Phase 1/ADR-0009/ADR-0013 follow-up.
 
 ---
 
@@ -122,7 +124,7 @@ Each module owns its collections and exposes a narrow public interface. The tabl
 
 | Module | Responsibility | Owns (planned collections) | Key collaborators |
 |---|---|---|---|
-| **identity** | Registration, login, refresh tokens, logout, password hashing, role assignment, session revocation | `users`, `refresh_tokens` | operators, passengers, audit |
+| **identity** | Better Auth integration (`emailAndPassword` + Argon2id, sessions, JWT plugin, `admin`/`twoFactor` plugins), registration, login, logout, role assignment, session revocation | `users`, `sessions`, `accounts`, `verifications`, `jwks`, `two_factors` (`Q-018`) | operators, passengers, audit |
 | **operators** | Operator records and staff membership | `operators`, `operator_memberships` | identity, audit |
 | **passengers** | Passenger profile data | `passenger_profiles` | identity, bookings |
 | **catalog** | Stations, routes, route stops, trains, coaches, seats, fares | `stations`, `routes`, `route_stops`, `trains`, `coaches`, `seats`, `fares` | operators, scheduling, bookings |
@@ -306,7 +308,7 @@ Operational details are in [Environments and Deployment](../operations/environme
 
 | Concern | Approach |
 |---|---|
-| Authentication | Email + password, Argon2id, JWT access token, rotating refresh cookie. |
+| Authentication | Better Auth (MongoDB adapter, Argon2id, `httpOnly` session cookies + JWT plugin). |
 | Authorization | RBAC plus object-level and operator-scope checks in the application layer. |
 | Validation | Shared Zod schemas at API boundaries; domain invariants in the domain layer. |
 | Error handling | Typed domain errors mapped to RFC 7807 responses with stable codes. |

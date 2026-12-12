@@ -73,7 +73,7 @@ This glossary defines the shared vocabulary used across product, architecture, e
 | **PII** | Personally identifiable information. | Minimize, protect, and never log unnecessarily. |
 | **Problem Details** | A standard JSON error shape (RFC 7807). | Used for API errors with a stable application code. |
 | **OpenAPI** | A machine-readable description of the REST API. | Part of the API contract. |
-| **Zod** | A TypeScript schema validation library. | Used for shared contracts at system boundaries. |
+| **Zod** | A TypeScript schema validation library. | Used for boundary validation and OpenAPI-aligned request/response schemas. |
 | **UUIDv7** | A time-ordered UUID format used for domain identifiers. | Stored as MongoDB `_id`; not exposed as a public booking reference. |
 | **Poisha** | The minor unit of the Bangladeshi taka (BDT). | 1 BDT = 100 poisha. Money is stored as integer poisha. |
 | **Asia/Dhaka** | The display and scheduling timezone for the v1 market. | UTC+6, no daylight saving. Instants are stored in UTC. |

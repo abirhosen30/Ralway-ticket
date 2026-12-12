@@ -100,10 +100,10 @@ These choices are **accepted** unless a new ADR supersedes them.
 | Web framework | Next.js with React (App Router) |
 | Database | MongoDB Atlas |
 | ODM | Mongoose (with explicit schema and index management) |
-| Hosting | Vercel for both web and API in v1; MongoDB Atlas for data |
-| Authentication | Email + password, Argon2id, JWT access token, rotating refresh token, RBAC |
-| Contracts | REST API, OpenAPI, shared Zod schemas |
-| Package manager | pnpm workspaces |
+| Hosting | Vercel (separate projects for `client/` and `server/`) in v1; MongoDB Atlas for data |
+| Authentication | Better Auth (MongoDB adapter, Argon2id, `httpOnly` session cookies + JWT plugin, RBAC) |
+| Contracts | REST API, OpenAPI-first codegen (`server/` spec → generated `client/` types), Zod validation |
+| Package manager | `npm` (independent `server/` and `client/` projects; no monorepo) |
 | API tests | Jest + Supertest |
 | Web unit tests | Vitest + React Testing Library |
 | End-to-end tests | Playwright |
@@ -114,12 +114,8 @@ These choices are **accepted** unless a new ADR supersedes them.
 ### Planned repository layout
 
 ```text
-apps/
-  api/                  NestJS API, domain modules, infrastructure adapters
-  web/                  Next.js application
-packages/
-  contracts/            Shared Zod schemas, API types, stable error codes
-  config/               Shared TypeScript, ESLint, and Prettier configuration
+server/                 Independent NestJS API project (package.json, domain modules, Better Auth, OpenAPI)
+client/                 Independent Next.js project (package.json, App Router, generated OpenAPI types)
 docs/
   product/              Vision, scope, requirements, glossary
   architecture/         System design, domain model, data consistency, NFRs
@@ -128,7 +124,7 @@ docs/
   decisions/            ADR index and records
 ```
 
-Inside `apps/api`, organize by **domain module**, and inside each module use a pragmatic layered structure:
+Inside `server/src`, organize by **domain module**, and inside each module use a pragmatic layered structure:
 
 ```text
 modules/<module>/
@@ -201,8 +197,8 @@ Because v1 runs on Vercel:
 
 - All API routes are versioned under `/api/v1`.
 - Use REST resources with plural nouns.
-- The OpenAPI document is part of the contract and must be kept current.
-- Shared request/response schemas live in `packages/contracts` and are validated at the boundary.
+- The OpenAPI document is part of the contract and must be kept current; `client/` generates API types from the `server/` OpenAPI specification.
+- Request/response schemas are validated at the `server/` boundary with Zod/DTOs, and unknown fields are stripped.
 - Errors use RFC 7807 Problem Details with stable application error codes.
 - Never expose stack traces, database errors, or internal identifiers to clients.
 
@@ -296,7 +292,7 @@ Full details are in [`docs/engineering/standards.md`](docs/engineering/standards
 - Use the Next.js App Router.
 - Prefer server components; use client components only when interactivity requires them.
 - Never expose secrets or privileged API calls to the browser.
-- Share validation schemas with the API where practical.
+- Align client form validation with the `server/` OpenAPI contract and generated TypeScript types.
 - Every form has accessible labels, error messages, and keyboard support.
 - Target WCAG 2.1 AA unless the project owner sets a different target.
 - Externalize user-facing strings so localization can be added without rewriting components.
@@ -320,8 +316,8 @@ Full details are in [`docs/engineering/standards.md`](docs/engineering/standards
 - Pagination is mandatory for list endpoints; enforce a maximum page size.
 - Filtering and sorting use explicit allowlists.
 - Idempotency keys are required for booking creation and cancellation.
-- Authentication uses a Bearer access token. Refresh tokens are delivered in `httpOnly`, `Secure`, `SameSite` cookies.
-- Cross-origin access uses an explicit allowlist. Never use `*` for authenticated endpoints.
+- Authentication uses Better Auth with `httpOnly`, `Secure`, `SameSite` session cookies and Better Auth JWT support (never store tokens in `localStorage` or `sessionStorage`).
+- Cross-origin access uses an explicit allowlist (`CORS` + Better Auth `trustedOrigins`). Never use `*` for authenticated endpoints.
 - Rate-limit authentication, registration, password reset, search, and booking endpoints.
 - Breaking API changes require a version change and a migration note.
 
@@ -353,9 +349,9 @@ Full details are in [`docs/engineering/security.md`](docs/engineering/security.m
 - Enforce authorization in the service/application layer, not only in the UI or route guards.
 - Check object-level ownership and operator scope on every read and write (IDOR prevention).
 - Hash passwords with **Argon2id** using benchmarked, OWASP-aligned parameters.
-- Use short-lived access tokens and rotating refresh tokens with reuse detection. Store refresh tokens hashed.
-- Do not store tokens in `localStorage`. Use `httpOnly`, `Secure` cookies for refresh tokens.
-- Protect state-changing cookie-based requests against CSRF (SameSite plus an explicit CSRF mechanism where needed).
+- Use Better Auth `httpOnly`, `Secure`, `SameSite` session cookies backed by MongoDB `sessions` (with JWT cookie cache and Better Auth `jwt` plugin where stateless token verification is needed), and revoke sessions on logout, password reset, and privilege changes.
+- Do not store session tokens or JWTs in `localStorage` or `sessionStorage`.
+- Protect state-changing cookie-based requests against CSRF (SameSite, Better Auth `trustedOrigins`/Origin validation, and explicit CORS allowlists).
 - Validate and normalize all input. Prevent NoSQL injection and mass assignment.
 - Rate-limit authentication and abuse-prone endpoints using a shared store compatible with serverless.
 - Set security headers (HSTS, CSP, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, frame restrictions).

@@ -183,7 +183,7 @@ erDiagram
 
 | Aggregate / boundary | Owns | Consistency responsibility |
 |---|---|---|
-| **Identity** | User credentials, refresh tokens, role, status | Unique email, credential security, session revocation. |
+| **Identity** | Users, Better Auth sessions, accounts, verification tokens, role, status | Unique email, Argon2id credential security, session revocation. |
 | **Operator** | Operator record, staff membership | Operator scope and staff assignment. |
 | **Passenger profile** | Account-holder profile | Profile ownership and permitted fields. |
 | **Catalog** | Stations, routes, route stops, trains, coaches, seats, fares | Valid, referenceable catalog data; archival instead of hard delete. |

@@ -1,6 +1,6 @@
 # Documentation Index
 
-> **Status:** Living document · **Owner:** Architecture · **Last updated:** 2026-12-11
+> **Status:** Living document · **Owner:** Architecture · **Last updated:** 2026-12-12
 
 This directory is the authoritative documentation for the Railway Ticket Booking System. It is written to be read by engineers, product owners, security reviewers, operators, and AI agents.
 
@@ -45,8 +45,9 @@ This directory is the authoritative documentation for the Railway Ticket Booking
 1. [Security requirements](engineering/security.md)
 2. [Data and consistency](architecture/data-and-consistency.md)
 3. [System overview](architecture/system-overview.md)
-4. [ADR-0008: Authentication and RBAC](decisions/ADR-0008-authentication-and-rbac.md)
+4. [ADR-0013: Better Auth, JWT, and RBAC](decisions/ADR-0013-better-auth-jwt-and-rbac.md)
 5. [ADR-0009: Vercel and Atlas deployment](decisions/ADR-0009-vercel-and-atlas-deployment.md)
+6. [ADR-0012: Separate server and client](decisions/ADR-0012-separate-client-server-and-openapi-contracts.md)
 
 ### AI agent
 

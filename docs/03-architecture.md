@@ -1,6 +1,6 @@
 # System Architecture & Technology Stack Proposal — Railway Ticket Booking System (v1)
 
-> **Status:** Proposed for approval · **Role:** Software Architecture · **Last updated:** 2026-12-11
+> **Status:** Proposed for approval · **Role:** Software Architecture · **Last updated:** 2026-12-12
 >
 > **Authoritative references:** [AGENTS.md](../AGENTS.md) · [SRS (01-requirements.md)](01-requirements.md) · [Business Logic (02-business-logic.md)](02-business-logic.md) · [System Overview](architecture/system-overview.md) · [Data & Consistency](architecture/data-and-consistency.md) · [Decision Log](decisions/README.md)
 
@@ -8,11 +8,11 @@
 
 ## 1. Architectural Overview & Style
 
-The v1 platform uses a **two-container, single-API modular monolith** deployed on **Vercel** and backed by **MongoDB Atlas** ([ADR-0003](decisions/ADR-0003-modular-monolith.md), [ADR-0009](decisions/ADR-0009-vercel-and-atlas-deployment.md)):
+The v1 platform uses **two independent applications** (`client/` and `server/`, no monorepo, `npm`-managed) deployed as separate Vercel projects and backed by **MongoDB Atlas** ([ADR-0003](decisions/ADR-0003-modular-monolith.md), [ADR-0009](decisions/ADR-0009-vercel-and-atlas-deployment.md), [ADR-0012](decisions/ADR-0012-separate-client-server-and-openapi-contracts.md)):
 
-- **`apps/web` (Next.js App Router):** Serves the responsive passenger booking UI, operator staff console, and admin UI.
-- **`apps/api` (NestJS on Express):** A single deployable REST API (`/api/v1`) organized into strict domain modules with isolated MongoDB collections.
-- **`packages/contracts` & `packages/config`:** Shared Zod schemas, OpenAPI-aligned types, RFC 7807 error codes, and TypeScript/ESLint/Prettier tooling.
+- **`client/` (Next.js App Router):** Standalone Next.js project serving the responsive passenger booking UI, operator staff console, and admin UI.
+- **`server/` (NestJS on Express):** Standalone NestJS modular monolith REST API (`/api/v1`) plus Better Auth (`/api/auth/*`) with isolated MongoDB collections.
+- **OpenAPI-first contracts:** `server/` emits the authoritative `openapi.json` specification and RFC 7807 error codes; `client/` generates TypeScript API types and request helpers directly from OpenAPI (`ADR-0005`, `ADR-0012`).
 - **MongoDB Atlas (Replica Set):** Single authoritative system of record supporting multi-document ACID transactions and partial unique indexes ([ADR-0004](decisions/ADR-0004-mongodb-and-transactions.md)).
 
 ### 1.1 High-level system architecture diagram
@@ -21,9 +21,9 @@ The v1 platform uses a **two-container, single-API modular monolith** deployed o
 flowchart TB
     User["Passengers / Operator Staff / Admins (Browser)"]
 
-    subgraph Vercel["Vercel Platform (v1 Hosting)"]
-        Web["Next.js Web App (apps/web)\nApp Router SSR + Client Seat Map"]
-        API["NestJS Modular Monolith (apps/api)\nExpress Adapter · Serverless Functions\n/api/v1 REST + OpenAPI"]
+    subgraph Vercel["Vercel Platform (v1 Hosting — Two Separate Projects)"]
+        Web["Next.js Web App (client/)\nApp Router SSR + Client Seat Map"]
+        API["NestJS Modular Monolith (server/)\nExpress Adapter · Serverless Functions\n/api/v1 REST + Better Auth (/api/auth/*)"]
         Cron["Scheduled Trigger\n(Vercel Cron / Worker TBD)"]
     end
 
@@ -34,10 +34,10 @@ flowchart TB
         Logs["Structured JSON Logs & Monitoring"]
     end
 
-    User -->|"HTTPS (Same-Origin /api/* Rewrite Preferred)"| Web
-    Web -->|"REST /api/v1 (Bearer JWT + httpOnly Refresh Cookie)"| API
+    User -->|"HTTPS (Same-Site /api/* Rewrite or Subdomain)"| Web
+    Web -->|"REST /api/v1 + Better Auth (httpOnly Cookie / JWT)"| API
     Cron -->|"Authenticated Job Request"| API
-    API -->|"Mongoose · TLS · Pooled Connection"| Atlas
+    API -->|"Mongoose & Better Auth Adapter · TLS"| Atlas
     API -->|"Rate-limit checks"| RateStore
     API -.->|"Async Outbox Worker (After Commit)"| Notify
     API --> Logs
@@ -70,18 +70,18 @@ Inside each module (`modules/<module>/`), dependencies strictly follow:
 
 ## 2. Component Responsibilities
 
-### 2.1 Frontend (`apps/web`)
-- **Framework:** Next.js (React App Router, TypeScript `strict: true`).
-- **Rendering split:** Prefer React Server Components for initial schedule/catalog views; use Client Components only where browser interactivity is required (seat-map selection, forms, session refresh).
-- **Routing & cookies:** Prefer a same-origin `/api/*` rewrite from `apps/web` to `apps/api` so refresh cookies remain first-party (`system-overview.md` §4).
-- **Validation & i18n:** Share Zod schemas from `packages/contracts`; externalize all UI strings for localization readiness (`Q-009`); target WCAG 2.1 AA accessibility (`NFR-037`).
-- **Security boundary:** Never store JWTs or refresh tokens in `localStorage`, never embed secrets, and never access MongoDB directly.
+### 2.1 Frontend (`client/`)
+- **Framework:** Next.js (React App Router, TypeScript `strict: true`, standalone `npm` project).
+- **Rendering split:** Prefer React Server Components for initial schedule/catalog views; use Client Components only where browser interactivity is required (seat-map selection, forms, Better Auth client actions).
+- **Routing & cookies:** Prefer a same-origin `/api/*` rewrite from `client/` to `server/` or same-site subdomains (`crossSubDomainCookies`) so Better Auth `httpOnly` session cookies remain first-party (`system-overview.md` §4).
+- **Validation & i18n:** Generate TypeScript types/client from `server/` OpenAPI (`openapi.json`); align form validation with the contract; externalize all UI strings for localization readiness (`Q-009`); target WCAG 2.1 AA accessibility (`NFR-037`).
+- **Security boundary:** Never store session tokens or JWTs in `localStorage` or `sessionStorage`, never embed secrets, and never access MongoDB directly.
 
-### 2.2 Backend (`apps/api`)
+### 2.2 Backend (`server/`)
 
 | Module | Primary responsibility | Owned collections |
 |---|---|---|
-| **`identity`** | Registration, login, Argon2id hashing, JWT issuance, rotating refresh tokens, logout, role assignment | `users`, `refresh_tokens` |
+| **`identity`** | Better Auth integration (`emailAndPassword` + Argon2id, `httpOnly` session cookies, `jwt` plugin, `admin` & `twoFactor` plugins), role assignment, session revocation | `users`, `sessions`, `accounts`, `verifications`, `jwks`, `two_factors` (`Q-018`) |
 | **`operators`** | Operator lifecycle and staff-to-operator memberships | `operators`, `operator_memberships` |
 | **`passengers`** | Account-holder profile management | `passenger_profiles` |
 | **`catalog`** | Stations, routes, route stops, trains, coaches, seats, fares (`100` seats as data, archival only) | `stations`, `routes`, `route_stops`, `trains`, `coaches`, `seats`, `fares` |
@@ -109,7 +109,7 @@ Inside each module (`modules/<module>/`), dependencies strictly follow:
 4. Client renders seats/fares (`TODO(Q-002, Q-004)`), clearly treating availability as non-locked until booking submission.
 
 ### 3.2 Atomic Booking Creation (`POST /api/v1/bookings`)
-1. API verifies Bearer JWT, evaluates RBAC + validation (`packages/contracts`), and checks `Idempotency-Key` scoped by `(actorId, operation, key)`:
+1. API verifies Better Auth session cookie or JWT, evaluates RBAC + validation (Zod boundary schemas aligned with OpenAPI), and checks `Idempotency-Key` scoped by `(actorId, operation, key)`:
    - Matching payload hash → replay stored response.
    - Different payload hash → reject (`409`/`422`).
 2. `bookings` starts a **single MongoDB multi-document transaction** (`ADR-0004`):
@@ -120,7 +120,7 @@ Inside each module (`modules/<module>/`), dependencies strictly follow:
 3. Transaction commits → returns `201 Created` (no payment in v1).
 
 ### 3.3 Atomic Cancellation (`POST /api/v1/bookings/{id}/cancel`)
-1. API verifies Bearer JWT, enforces IDOR/operator scope (`passenger` own booking, `operator` own `operatorId`, or `admin` per `Q-012`), and checks `Idempotency-Key`.
+1. API verifies Better Auth session cookie or JWT, enforces IDOR/operator scope (`passenger` own booking, `operator` own `operatorId`, or `admin` per `Q-012`), and checks `Idempotency-Key`.
 2. Inside one MongoDB transaction, `bookings` validates cancellation eligibility (`TODO(Q-001)`), transitions booking → `Cancelled`, instructs `inventory` to release active `seat_allocations` → `Released`, and inserts `audit_events`, `notification_outbox` (`BookingCancelled`), and `idempotency_keys`.
 3. Returns `200 OK` with an explicit notice that **no monetary refund is issued in v1**.
 
@@ -132,11 +132,11 @@ Inside each module (`modules/<module>/`), dependencies strictly follow:
 
 ## 4. Authentication, Security & External Services
 
-### 4.1 Authentication & Authorization ([ADR-0008](decisions/ADR-0008-authentication-and-rbac.md))
-- **Password security:** Argon2id with OWASP-aligned parameters; generic login error messages; rate-limited auth endpoints.
-- **Tokens:** Short-lived JWT Bearer access token in memory/header; rotating **hashed** refresh token in `httpOnly`, `Secure`, `SameSite` cookie with token-family reuse detection and revocation on logout or reuse.
+### 4.1 Authentication & Authorization ([ADR-0013](decisions/ADR-0013-better-auth-jwt-and-rbac.md))
+- **Better Auth engine (`server/`):** Mounted in NestJS with `@better-auth/mongo-adapter` (global body parser disabled/configured per Better Auth NestJS integration). Passwords use **Argon2id** (custom password hash/verify override) with OWASP-aligned parameters, generic login error messages, and rate-limited auth endpoints.
+- **Session cookies & JWTs:** Primary browser authentication uses Better Auth `httpOnly`, `Secure`, `SameSite` signed session cookies backed by MongoDB `sessions`, paired with `session.cookieCache` (`strategy: "jwt"`) and Better Auth's `jwt` plugin (`/api/auth/token` + JWKS) for stateless JWT verification where needed. Never store tokens in `localStorage`.
 - **Authorization:** Deny by default; role (`passenger`, `operator`, `admin`), ownership, and `operatorId` checks enforced inside the application/service layer.
-- **Privileged accounts:** `admin` and `operator` MFA required before launch unless risk is formally accepted (`Q-018`).
+- **Privileged accounts:** Better Auth `admin` plugin for role administration and `twoFactor` plugin for `admin`/`operator` MFA before launch unless risk is formally accepted (`Q-018`).
 
 ### 4.2 Defense-in-depth Security Controls
 - **Target baseline:** OWASP ASVS Level 2 (`NFR-032`).
@@ -175,9 +175,9 @@ Inside each module (`modules/<module>/`), dependencies strictly follow:
 | **Frontend** | Next.js + React (App Router) | SSR/RSC performance for search pages, clean Vercel integration, accessible form/UI patterns. |
 | **Backend** | NestJS (Express adapter) | Strong modular boundaries, DI for domain ports, clean layering, portable off serverless if needed. |
 | **Database / ODM** | MongoDB Atlas + Mongoose | Multi-document ACID transactions, partial unique indexes for seat locks, flexible snapshot documents. |
-| **Contracts** | REST (`/api/v1`), OpenAPI, Zod | Single source of truth (`packages/contracts`) shared between React forms and NestJS validation. |
-| **Auth** | Argon2id + JWT + rotating cookie | OWASP-aligned password hashing + stateless API auth + XSS-resistant refresh token storage. |
-| **Monorepo / CI** | `pnpm`, Jest/Supertest, Vitest, Playwright | Fast workspace linking and layered testing from domain unit tests to replica-set concurrency & E2E. |
+| **Contracts** | REST (`/api/v1`), OpenAPI, Zod | `server/` validates with Zod and publishes `openapi.json`; `client/` generates TypeScript types via OpenAPI codegen (`ADR-0012`). |
+| **Auth** | Better Auth (Argon2id, cookies + JWT) | Managed session lifecycle, `httpOnly` cookies + JWT plugin, OWASP-aligned Argon2id, `admin` & `twoFactor` plugins (`ADR-0013`). |
+| **Projects / CI** | `npm` (`server/`, `client/`), Jest/Supertest, Vitest, Playwright | Independent `npm` lockfiles/deploys plus layered testing from domain unit tests to replica-set concurrency & E2E. |
 
 ---
 
@@ -192,7 +192,7 @@ Inside each module (`modules/<module>/`), dependencies strictly follow:
 | **Partial unique index vs distributed lock** | MongoDB partial unique index + TX | Requires replica set in local & CI | Docker replica set in local/CI; 100% immune to stateless multi-instance races | [ADR-0004](decisions/ADR-0004-mongodb-and-transactions.md) |
 | **Transactional outbox vs inline notifications** | Outbox + async worker | Slight notification delay; requires cron/worker | Protects booking commits from provider outages | [ADR-0007](decisions/ADR-0007-outbox-and-async-notifications.md) |
 
-All 11 architectural records are indexed in [docs/decisions/README.md](decisions/README.md) ([ADR-0001](decisions/ADR-0001-v1-scope-and-no-payments.md)–[ADR-0011](decisions/ADR-0011-money-time-identifiers.md)).
+All 13 architectural records are indexed in [docs/decisions/README.md](decisions/README.md) ([ADR-0001](decisions/ADR-0001-v1-scope-and-no-payments.md)–[ADR-0013](decisions/ADR-0013-better-auth-jwt-and-rbac.md)).
 
 ---
 
@@ -200,7 +200,7 @@ All 11 architectural records are indexed in [docs/decisions/README.md](decisions
 
 Before marking this architecture **Accepted** and unlocking Phase 1 scaffolding, please confirm:
 
-1. **Architecture sign-off:** Do you approve the modular monolith module split, Vercel + Atlas deployment model, same-origin `/api/*` rewrite approach, and `ADR-0003`–`ADR-0007`, `ADR-0010`, `ADR-0011`?
+1. **Architecture sign-off:** Do you approve the modular monolith module split, separate Vercel deployments (`client/` and `server/`), same-site `/api/*` rewrite or subdomain cookie approach, and `ADR-0003`–`ADR-0007`, `ADR-0010`, `ADR-0011` (alongside accepted `ADR-0009`, `ADR-0012`, `ADR-0013`)?
 2. **Inventory model impact (`Q-005`):** Should v1 seat inventory be **whole-trip only** (`(tripId, seatId)` uniqueness) or **segment-based** across intermediate stops (`A → B` and `B → C`)?
 3. **Background jobs & rate-limit store (Phase 1/4 ops):**
    - Which **shared rate-limit store** should be used on Vercel (e.g., managed Redis/Upstash vs MongoDB-backed limiter)?

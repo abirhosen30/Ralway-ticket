@@ -1,6 +1,6 @@
 # Data and Consistency
 
-> **Status:** Proposed · **Owner:** Architecture · **Last updated:** 2026-12-11
+> **Status:** Proposed · **Owner:** Architecture · **Last updated:** 2026-12-12
 
 This document defines how MongoDB is used safely: transaction boundaries, indexes, idempotency, schema evolution, and the rules that protect booking integrity. It is binding for implementation unless superseded by an ADR.
 
@@ -51,8 +51,11 @@ Collection names are a design target. Changes that alter ownership or boundaries
 
 | Collection | Owner module | Purpose |
 |---|---|---|
-| `users` | identity | Identity, role, status, password hash reference. |
-| `refresh_tokens` | identity | Hashed refresh tokens, rotation family, revocation state. |
+| `users` | identity | User identity, role, status, Better Auth user record. |
+| `sessions` | identity | Better Auth active sessions, expiration, revocation state. |
+| `accounts` | identity | Better Auth credential/account records (Argon2id password hash). |
+| `verifications` | identity | Better Auth verification and password-reset tokens (`Q-018`). |
+| `jwks` | identity | Better Auth JWT signing keys (JWKS) for the JWT plugin. |
 | `operators` | operators | Operator records. |
 | `operator_memberships` | operators | User-to-operator staff membership. |
 | `passenger_profiles` | passengers | Account-holder profile data. |
@@ -196,7 +199,7 @@ Vercel Cron or a dedicated worker triggers delivery. The choice and limits are r
 
 - Define Mongoose schemas with strict mode; do not use `strict: false` for domain data.
 - Add MongoDB JSON Schema validators for critical collections where practical.
-- Validate API input with shared Zod schemas before it reaches the domain.
+- Validate API input with Zod schemas in `server/` (aligned with the OpenAPI contract) before it reaches the domain.
 - Validate domain invariants in the domain layer, not only in the database.
 - Use versioned, reviewable migration scripts for shape changes.
 - Do not rely on Mongoose `autoIndex` in production; create indexes through explicit, idempotent scripts.

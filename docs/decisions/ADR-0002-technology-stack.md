@@ -1,6 +1,6 @@
 # ADR-0002: Core technology stack and tooling
 
-> **Status:** Accepted · **Date:** 2026-12-11 · **Owner:** Architecture / Engineering
+> **Status:** Superseded by [ADR-0012](ADR-0012-separate-client-server-and-openapi-contracts.md) · **Date:** 2026-12-11 · **Owner:** Architecture / Engineering
 
 ## Context
 A small team needs one coherent, type-safe stack across backend, frontend, shared contracts, and automated testing that supports strict modular boundaries and serverless deployment on Vercel with MongoDB Atlas.

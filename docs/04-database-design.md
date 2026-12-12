@@ -1,15 +1,15 @@
 # MongoDB Database Design — Railway Ticket Booking System (v1)
 
-> **Status:** Proposed for review · **Role:** Database Architecture · **Last updated:** 2026-12-11
+> **Status:** Proposed for review · **Role:** Database Architecture · **Last updated:** 2026-12-12
 >
-> **Authoritative references:** [AGENTS.md](../AGENTS.md) · [Data & Consistency](architecture/data-and-consistency.md) · [Domain Model](architecture/domain-model.md) · [Business Logic](02-business-logic.md) · [Architecture](03-architecture.md) · [ADR-0004](decisions/ADR-0004-mongodb-and-transactions.md) · [ADR-0011](decisions/ADR-0011-money-time-identifiers.md)
+> **Authoritative references:** [AGENTS.md](../AGENTS.md) · [Data & Consistency](architecture/data-and-consistency.md) · [Domain Model](architecture/domain-model.md) · [Business Logic](02-business-logic.md) · [Architecture](03-architecture.md) · [ADR-0004](decisions/ADR-0004-mongodb-and-transactions.md) · [ADR-0011](decisions/ADR-0011-money-time-identifiers.md) · [ADR-0013](decisions/ADR-0013-better-auth-jwt-and-rbac.md)
 
 ---
 
 ## 1. Database Topology & Core Principles
 
 1. **System of record:** MongoDB Atlas (replica set) in preview/production; local Docker MongoDB replica set for development and concurrency tests (`ADR-0004`). One logical database per environment.
-2. **Module collection ownership:** Each of the 21 collections is owned by exactly one NestJS module. No cross-module collection reads/writes.
+2. **Module collection ownership:** Each collection is owned by exactly one NestJS module (with Better Auth collections managed through `@better-auth/mongo-adapter` inside the `identity` module boundary). No cross-module collection reads/writes.
 3. **Identifiers (`ADR-0011`):** Every document `_id` is an application-generated **UUIDv7** `string` (never `ObjectId` and never exposed as a public booking reference).
 4. **Money & time (`ADR-0011`):** Money is stored as integer **poisha** (`int` / `long`, currency `"BDT"`, never float/double). All timestamps are **UTC** `date` values; `Asia/Dhaka` schedule dates are stored explicitly as `YYYY-MM-DD` strings with timezone context.
 5. **Tenancy (`ADR-0006`):** All operator-owned collections carry `operatorId`, and natural-key unique indexes are scoped by `(operatorId, ...)`.
@@ -51,16 +51,20 @@ erDiagram
 
 ---
 
-## 3. Collection Catalog (All 21 Collections)
+## 3. Collection Catalog
 
-> Fields marked `TODO(Q-xxx)` represent unresolved business rules whose final constraints depend on product-owner sign-off.
+> Fields marked `TODO(Q-xxx)` represent unresolved business rules whose final constraints depend on product-owner sign-off. Better Auth collections (`users`, `sessions`, `accounts`, `verifications`, `jwks`, `two_factors`) are managed via `@better-auth/mongo-adapter` inside the `identity` module boundary ([ADR-0013](decisions/ADR-0013-better-auth-jwt-and-rbac.md)).
 
 ### 3.1 `identity` & `operators` & `passengers`
 
 | Collection | Owner | Key fields (types & rules) |
 |---|---|---|
-| **`users`** | `identity` | `_id` (UUIDv7), `email` (lowercased, trimmed, unique), `passwordHash` (Argon2id string), `role` (`"passenger" \| "operator" \| "admin"`), `status` (`"active" \| "disabled" \| "pending_verification"`), `mfaEnabled` (bool, `TODO(Q-018)`), `mfaSecretRef` (nullable encrypted/ref), `version` (int), `schemaVersion` (int), `createdAtUtc` (date), `updatedAtUtc` (date) |
-| **`refresh_tokens`** | `identity` | `_id` (UUIDv7), `userId` (UUIDv7), `familyId` (UUIDv7, reuse-detection group), `tokenHash` (SHA-256/HMAC hash, never plaintext), `replacedByTokenId` (UUIDv7 \| null), `expiresAtUtc` (date), `revokedAtUtc` (date \| null), `revokedReason` (string \| null), `createdAtUtc` (date) |
+| **`users`** | `identity` | `_id` (UUIDv7), `email` (lowercased, trimmed, unique), `emailVerified` (bool), `name` (string), `role` (`"passenger" \| "operator" \| "admin"`), `status` (`"active" \| "disabled" \| "pending_verification"`), `banned` (bool, Better Auth `admin` plugin), `twoFactorEnabled` (bool, `TODO(Q-018)`), `version` (int), `createdAt` / `updatedAt` (UTC dates) |
+| **`sessions`** | `identity` | `_id` (UUIDv7), `userId` (UUIDv7), `token` (unique session token), `expiresAt` (UTC date), `ipAddress` / `userAgent` (nullable), `impersonatedBy` (nullable), `createdAt` / `updatedAt` (UTC dates) |
+| **`accounts`** | `identity` | `_id` (UUIDv7), `userId` (UUIDv7), `accountId` (string), `providerId` (`"credential"`), `password` (Argon2id hash string), `createdAt` / `updatedAt` (UTC dates) |
+| **`verifications`** | `identity` | `_id` (UUIDv7), `identifier` (string), `value` (hashed/signed verification value), `expiresAt` (UTC date), `createdAt` / `updatedAt` (UTC dates, `TODO(Q-018)`) |
+| **`jwks`** | `identity` | `_id` (UUIDv7), `publicKey` (string), `privateKey` (encrypted string), `createdAt` (UTC date — Better Auth `jwt` plugin) |
+| **`two_factors`** | `identity` | `_id` (UUIDv7), `userId` (UUIDv7), `secret` (encrypted TOTP secret), `backupCodes` (hashed backup codes, `TODO(Q-018)`) |
 | **`operators`** | `operators` | `_id` (UUIDv7), `code` (unique uppercase slug), `name` (string), `status` (`"active" \| "archived"`), `version` (int), `createdAtUtc` (date), `updatedAtUtc` (date), `archivedAtUtc` (date \| null) |
 | **`operator_memberships`** | `operators` | `_id` (UUIDv7), `operatorId` (UUIDv7), `userId` (UUIDv7), `staffRole` (`string`, `TODO(Q-012)`), `status` (`"active" \| "revoked"`), `createdAtUtc` (date), `updatedAtUtc` (date) |
 | **`passenger_profiles`** | `passengers` | `_id` (UUIDv7), `userId` (UUIDv7, unique), `fullName` (string), `phone` (string \| null, `TODO(Q-007)`), `preferredLocale` (`"en" \| "bn"`, `TODO(Q-009)`), `version` (int), `createdAtUtc` (date), `updatedAtUtc` (date) |
@@ -297,7 +301,10 @@ Representative `bookings` and `booking_passengers` documents:
 | Collection | Index specification | Options / Partial filter | Primary query pattern supported |
 |---|---|---|---|
 | **`users`** | `{ email: 1 }` | `unique: true` | Login & duplicate registration check |
-| **`refresh_tokens`** | `{ tokenHash: 1 }`; `{ familyId: 1 }`; `{ userId: 1, expiresAtUtc: 1 }` | `unique` on `tokenHash`; TTL only if approved (`Q-013`) | Refresh verification, family revocation on reuse |
+| **`sessions`** | `{ token: 1 }`; `{ userId: 1, expiresAt: 1 }` | `unique` on `token` | Better Auth session lookup & revocation |
+| **`accounts`** | `{ userId: 1, providerId: 1 }`; `{ providerId: 1, accountId: 1 }` | — | Better Auth credential/account lookup |
+| **`verifications`** | `{ identifier: 1, expiresAt: 1 }` | — | Email verification & password reset (`Q-018`) |
+| **`two_factors`** | `{ userId: 1 }` | `unique: true` | Privileged account TOTP MFA (`Q-018`) |
 | **`operators`** | `{ code: 1 }` | `unique: true` | Operator lookup by slug/code |
 | **`operator_memberships`** | `{ operatorId: 1, userId: 1 }`; `{ userId: 1 }` | `unique` on `(operatorId, userId)` | Staff scope resolution at auth |
 | **`passenger_profiles`** | `{ userId: 1 }` | `unique: true` | Self-service profile fetch/update |

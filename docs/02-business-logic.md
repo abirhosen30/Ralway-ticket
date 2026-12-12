@@ -1,6 +1,6 @@
 # Domain Business Logic — Railway Ticket Booking System (v1)
 
-> **Status:** Draft for review · **Role:** Railway Domain Analysis · **Last updated:** 2026-12-11
+> **Status:** Draft for review · **Role:** Railway Domain Analysis · **Last updated:** 2026-12-12
 >
 > **Authoritative references:** [AGENTS.md](../AGENTS.md) · [SRS (01-requirements.md)](01-requirements.md) · [V1 Scope](product/scope-v1.md) · [Domain Model](architecture/domain-model.md) · [Data & Consistency](architecture/data-and-consistency.md) · [Decision Log](decisions/README.md)
 
@@ -13,7 +13,7 @@
 ### 1.1 Passenger workflow
 Passengers self-serve through the responsive Next.js web application backed by `/api/v1`:
 
-1. **Account access:** Register with email + password (`FR-001`), log in to receive a short-lived JWT Bearer access token and a rotating `httpOnly` refresh cookie (`ADR-0008`), and manage permitted profile fields. *(Email verification and password reset flows are `TODO(Q-018)`.)*
+1. **Account access:** Register with email + password (`FR-001`), log in via Better Auth to establish an `httpOnly` session cookie (plus Better Auth JWT support via `cookieCache` / `jwt` plugin per [ADR-0013](decisions/ADR-0013-better-auth-jwt-and-rbac.md)), and manage permitted profile fields. *(Email verification and password reset flows are `TODO(Q-018)`.)*
 2. **Journey search:** Search trips by origin station, destination station, and travel date in `Asia/Dhaka` (`FR-004`). Results show advisory availability and fares (`TODO(Q-004)`).
 3. **Seat/berth selection:** View the trip's seat map (`100` seats per train modeled as data, `FR-005`) and select available seats (`TODO(Q-002)` for layout/restrictions).
 4. **Booking confirmation:** Submit booking with an `Idempotency-Key` and required passenger details (`TODO(Q-007)`). The API atomically validates and allocates seats without payment (`FR-006`), returning a unique public booking reference (`TODO(Q-006)`).
@@ -23,7 +23,7 @@ Passengers self-serve through the responsive Next.js web application backed by `
 flowchart TD
     Start(["Passenger visits web app"]) --> Search["Search trips (origin, destination, Asia/Dhaka date)"]
     Search --> AuthCheck{"Authenticated?"}
-    AuthCheck -- "No" --> Auth["Register / Log in (JWT + refresh cookie)"]
+    AuthCheck -- "No" --> Auth["Register / Log in (Better Auth session cookie + JWT)"]
     Auth --> SeatMap
     AuthCheck -- "Yes" --> SeatMap["View seat map (advisory availability)"]
     SeatMap --> Select["Select seat(s) & enter passenger details TODO(Q-007)"]
@@ -157,7 +157,7 @@ sequenceDiagram
     participant I as Inventory Service
     participant DB as MongoDB Atlas (Replica Set)
 
-    P->>API: POST /api/v1/bookings (Bearer JWT, Idempotency-Key)
+    P->>API: POST /api/v1/bookings (Better Auth session/JWT, Idempotency-Key)
     API->>API: Authenticate, authorize, validate Zod schema
     API->>Idem: Check (actorId, "create_booking", Idempotency-Key)
     alt Key exists with same payload hash

@@ -71,16 +71,17 @@ The product is **not** being designed as a demo. It is intended to behave like a
 | Area | Decision |
 |---|---|
 | Language | TypeScript, strict mode |
-| API | NestJS on the Express HTTP adapter |
-| Web | Next.js + React |
+| API | NestJS on the Express HTTP adapter (`server/`) |
+| Web | Next.js + React (`client/`) |
 | Database | MongoDB Atlas |
-| Hosting | Vercel for the web app and API in v1; MongoDB Atlas for the database |
-| Authentication | Email + password, JWT access token, rotating refresh token, role-based access control |
-| Contracts | REST API with an OpenAPI contract and shared validation schemas |
+| Hosting | Vercel for the separate `client/` and `server/` projects in v1; MongoDB Atlas for the database |
+| Authentication | Better Auth (MongoDB adapter, Argon2id, `httpOnly` session cookies + JWT plugin, RBAC) |
+| Contracts | REST API with an OpenAPI contract and generated client TypeScript types |
+| Package manager | `npm` (separate `server/` and `client/` projects; no monorepo) |
 | Market | Bangladesh; currency **BDT**; timezone **Asia/Dhaka**; UI languages TBD |
 | Payments | None in v1 |
 
-These choices are recorded in [ADR-0002](docs/decisions/ADR-0002-technology-stack.md), [ADR-0008](docs/decisions/ADR-0008-authentication-and-rbac.md), and [ADR-0009](docs/decisions/ADR-0009-vercel-and-atlas-deployment.md).
+These choices are recorded in [ADR-0009](docs/decisions/ADR-0009-vercel-and-atlas-deployment.md), [ADR-0012](docs/decisions/ADR-0012-separate-client-server-and-openapi-contracts.md), and [ADR-0013](docs/decisions/ADR-0013-better-auth-jwt-and-rbac.md).
 
 ---
 
@@ -129,12 +130,8 @@ See [System Overview](docs/architecture/system-overview.md) and [Data and Consis
 railway-ticket-booking/
 ├── AGENTS.md
 ├── README.md
-├── apps/
-│   ├── api/                  # NestJS API (Express adapter)
-│   └── web/                  # Next.js web application
-├── packages/
-│   ├── contracts/            # Shared Zod schemas, API types, error codes
-│   └── config/               # Shared TypeScript, ESLint, Prettier configuration
+├── server/                   # Independent NestJS API project (npm, Better Auth, OpenAPI)
+├── client/                   # Independent Next.js web application (npm, generated OpenAPI types)
 ├── docs/
 │   ├── product/
 │   ├── architecture/

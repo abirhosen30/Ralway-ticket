@@ -1,6 +1,6 @@
 # V1 Scope and Requirements
 
-> **Status:** Draft for approval · **Owner:** Product/Architecture · **Last updated:** 2026-12-11
+> **Status:** Draft for approval · **Owner:** Product/Architecture · **Last updated:** 2026-12-12
 
 This document is the master source for v1 scope, functional requirements, assumptions, and open questions. If another document contradicts it, stop and resolve the conflict rather than choosing silently.
 
@@ -14,8 +14,8 @@ The following answers were explicitly provided by the project owner and are trea
 |---|---|
 | Product | Railway ticket booking system for a single railway operator, with an operator-ready data model for future multi-operator support. |
 | Market | Bangladesh. Currency **BDT**, timezone **Asia/Dhaka**. UI languages TBD. |
-| Stack | TypeScript, NestJS on Express, Next.js/React, MongoDB Atlas, Vercel. |
-| Authentication | Email + password, Argon2id, JWT access token, rotating refresh token, RBAC. |
+| Stack | TypeScript, NestJS on Express (`server/`), Next.js/React (`client/`), MongoDB Atlas, Vercel, `npm` (separate projects, no monorepo). |
+| Authentication | Better Auth (MongoDB adapter, email + password, Argon2id, `httpOnly` session cookies + JWT plugin, RBAC). |
 | Roles | `passenger`, `operator`, `admin`. |
 | Capacity | **100 seats per train** in v1. Capacity is modeled as data; the exact semantics and layout are open. |
 | Payments | **No online payments in v1.** No payment gateway, no card data. |
@@ -44,7 +44,7 @@ These conflicts appeared in the initial requirement gathering and were resolved 
 | Area | Capability | Notes |
 |---|---|---|
 | Passenger web | Responsive search, seat/berth selection, booking, cancellation, accounts, profiles, booking history | Web only; no native apps in v1. |
-| Accounts | Registration, login, logout, token refresh, profile management | Email + password; JWT access + rotating refresh cookie. |
+| Accounts | Registration, login, logout, session management, profile management | Better Auth (email + password, Argon2id, `httpOnly` session cookies + JWT plugin). |
 | Search | Find scheduled trips by origin, destination, and date | Availability is advisory; booking revalidates. |
 | Seat selection | View and select from 100 seats per train | Layout, berth types, numbering, and classes TBD (Q-002). |
 | Booking | Create and confirm a booking without payment | Atomic seat allocation; unique booking reference; idempotent. |
@@ -109,14 +109,14 @@ Each requirement is high-level. Acceptance criteria marked TBD depend on an open
 
 **Actors:** passenger, operator, admin
 
-**Description:** Users can register, authenticate, refresh a session, log out, and manage their own profile.
+**Description:** Users can register, authenticate via Better Auth, maintain an authenticated session, log out, and manage their own profile.
 
 **Acceptance criteria:**
 
 - A user can register with a unique email and a password that meets the approved policy.
-- A user can log in and receives a short-lived access token plus a rotating refresh token in an `httpOnly`, `Secure` cookie.
-- Refresh token reuse is detected and revokes the token family.
-- Logout revokes the refresh token.
+- A user can log in via Better Auth and receives a signed `httpOnly`, `Secure`, `SameSite` session cookie backed by MongoDB `sessions` (with Better Auth JWT support via cookie cache and the `jwt` plugin where needed).
+- Session revocation takes effect on logout, password change, or account disablement.
+- Logout invalidates the active session.
 - A user can view and update permitted profile fields.
 - Passwords are hashed with Argon2id; no password or token appears in logs.
 - Authentication endpoints are rate-limited and return generic failure messages.
@@ -133,7 +133,7 @@ Each requirement is high-level. Acceptance criteria marked TBD depend on an open
 **Acceptance criteria:**
 
 - Public endpoints are explicitly marked and reviewed.
-- Every non-public endpoint requires a valid access token.
+- Every non-public endpoint requires a valid Better Auth session or verified JWT.
 - A passenger can access only their own profile and bookings.
 - An operator can access only data belonging to their operator.
 - An admin can perform platform-level actions, all of which are audited.

@@ -1,6 +1,6 @@
 # Software Requirements Specification (SRS) — Railway Ticket Booking System (v1)
 
-> **Status:** Draft for approval · **Role:** Business Analysis / Product · **Last updated:** 2026-12-11
+> **Status:** Draft for approval · **Role:** Business Analysis / Product · **Last updated:** 2026-12-12
 >
 > **Authoritative references:** [AGENTS.md](../AGENTS.md) · [Vision](product/vision.md) · [V1 Scope](product/scope-v1.md) · [Glossary](product/glossary.md) · [NFRs](architecture/non-functional-requirements.md) · [Decision Log](decisions/README.md)
 
@@ -56,7 +56,7 @@ This system provides a production-minded web booking platform for a **single rai
 | Capability | Public | `passenger` | `operator` | `admin` |
 |---|---|---|---|---|
 | Search schedules and fares | Yes | Yes | Yes | Yes |
-| Register / log in / refresh / log out | Register & log in | Yes | Yes (staff account) | Yes |
+| Register / log in / log out | Register & log in | Yes | Yes (staff account) | Yes |
 | View / update own profile | No | Own | Own | Own |
 | View seat map (advisory availability) | `TODO(Q-012)` (view only?) | Yes | Operator scope | Global |
 | Create booking | No | Own | `TBD (Q-012)` (on behalf?) | `TBD (Q-012)` |
@@ -69,7 +69,7 @@ This system provides a production-minded web booking platform for a **single rai
 | View immutable audit records | No | No | `TBD (Q-012)` | Yes |
 
 ### 2.3 Mandatory authorization rules
-1. **Deny by default:** Every non-public endpoint requires a valid Bearer JWT access token and explicit permission evaluation.
+1. **Deny by default:** Every non-public endpoint requires a valid Better Auth session or verified JWT and explicit permission evaluation.
 2. **Service-layer enforcement:** Role, object-level ownership (`userId`), and operator scope (`operatorId`) are enforced in the application/service layer—never rely solely on UI visibility or route-level guards.
 3. **Cross-operator isolation:** An `operator` user must never read or mutate another operator's records, and client-supplied `operatorId` values must never be trusted over authenticated membership claims.
 4. **Privilege-escalation protection:** Preventing removal/demotion of the last `admin` is required (`TODO(Q-012)` for exact rule). MFA for `operator` and `admin` is required before launch unless risk is formally accepted (`TODO(Q-018)`).
@@ -82,7 +82,7 @@ Requirements trace to [scope-v1.md](product/scope-v1.md#5-functional-requirement
 
 | ID | Requirement | Actors | Core capabilities & constraints | Blocking questions |
 |---|---|---|---|---|
-| **FR-001** | **Accounts & authentication** | `passenger`, `operator`, `admin` | Email + password registration/login; Argon2id hashing; short-lived JWT access token + rotating hashed `httpOnly`/`Secure`/`SameSite` refresh cookie with reuse detection; logout revocation; profile view/update; rate-limited endpoints; generic auth errors. | `Q-009`, `Q-018` (email verification, password reset, MFA) |
+| **FR-001** | **Accounts & authentication** | `passenger`, `operator`, `admin` | Better Auth email + password registration/login; Argon2id hashing; signed `httpOnly`/`Secure`/`SameSite` session cookies backed by MongoDB `sessions` plus Better Auth `jwt` plugin / cookie cache; logout & privilege revocation; profile view/update; rate-limited endpoints; generic auth errors. | `Q-009`, `Q-018` (email verification, password reset, MFA) |
 | **FR-002** | **Authorization & operator scoping** | All authenticated roles | Explicit public endpoint allowlist; server-side RBAC + IDOR ownership checks + `operatorId` scoping; audited admin actions; positive/negative tests per role/endpoint pair. | `Q-012` |
 | **FR-003** | **Catalog & schedule management** | `operator`, `admin` | Create, update, archive (never hard-delete referenced records), and list stations, routes, route stops, trains, coaches, seats, fares, and scheduled trips; validate structural integrity; audit all changes. | `Q-002`, `Q-003`, `Q-004`, `Q-005`, `Q-012` |
 | **FR-004** | **Journey search** | Public, `passenger`, `operator`, `admin` | Search trips by origin, destination, and travel date (`Asia/Dhaka` context); return trip times, advisory availability summary, and fare (when defined); paginated, indexed, zero PII. | `Q-004`, `Q-005`, `Q-016` |
@@ -103,12 +103,12 @@ Full specifications and verification plans live in [non-functional-requirements.
 | Category | IDs | Requirements & targets | Status |
 |---|---|---|---|
 | **Consistency & integrity** | `NFR-017`–`NFR-023` | **Zero double booking** (partial unique index + transactional recheck); atomic booking & cancellation; idempotent write replay; append-only audit; strict `operatorId` isolation; immutable booking snapshots. | **Required** |
-| **Security & privacy** | `NFR-024`–`NFR-036` | OWASP ASVS Level 2 target (proposed); Argon2id; rotating refresh cookies; NoSQL injection & mass-assignment defense; TLS/HSTS & security headers; Atlas encryption + least-privilege DB user; zero PII in logs; zero card data; privileged MFA (`TBD`). | Required / Proposed |
+| **Security & privacy** | `NFR-024`–`NFR-036` | OWASP ASVS Level 2 target (proposed); Better Auth with Argon2id, `httpOnly` session cookies + JWT plugin; NoSQL injection & mass-assignment defense; TLS/HSTS & security headers; Atlas encryption + least-privilege DB user; zero PII in logs; zero card data; privileged MFA (`TBD`). | Required / Proposed |
 | **Availability & reliability** | `NFR-001`–`NFR-005` | 99.5% monthly availability (proposed); Atlas replica set failover; fail-closed booking on DB outage (never partial success); rollback-capable deployments; tested backup/restore (`RPO`/`RTO` `TBD`). | Proposed / `TBD` |
 | **Performance** | `NFR-006`–`NFR-011` | Server-side p95 targets (proposed): Search ≤ 500 ms, Seat map ≤ 400 ms, Booking ≤ 1,000 ms, Cancellation ≤ 800 ms; bounded reporting queries; cold-start monitoring on Vercel. | Proposed |
 | **Scalability & capacity** | `NFR-012`–`NFR-016` | 100 seats per train modeled as data (`Accepted`); stateless horizontal scaling; no in-memory locks/sessions; reporting isolated from transactional workload; traffic targets `TBD`. | Accepted / Proposed / `TBD` |
 | **Accessibility & localization** | `NFR-037`–`NFR-042` | WCAG 2.1 AA for passenger journey (proposed); full keyboard & screen-reader support; responsive web UI; externalized strings (`i18n`-ready); Bengali/English requirement `TBD (Q-009)`. | Proposed / `TBD` |
-| **Observability & maintainability** | `NFR-043`–`NFR-063` | Structured JSON logs with correlation IDs; liveness/readiness checks; strict TypeScript; OpenAPI + shared Zod contracts; CI gates (lint, typecheck, replica-set concurrency tests, secret scan). | Required / Proposed |
+| **Observability & maintainability** | `NFR-043`–`NFR-063` | Structured JSON logs with correlation IDs; liveness/readiness checks; strict TypeScript; OpenAPI-first codegen + Zod validation; CI gates (lint, typecheck, replica-set concurrency tests, secret scan). | Required / Proposed |
 
 ---
 
@@ -121,8 +121,8 @@ Full specifications and verification plans live in [non-functional-requirements.
 4. **Authoritative booking & concurrency:** Search availability is advisory only. Booking creation revalidates trip/seat state and reserves seats inside a single MongoDB multi-document transaction protected by a partial unique index on active `seat_allocations`.
 5. **No external I/O in transactions:** Notification delivery must happen asynchronously via `notification_outbox` after commit.
 6. **Data lifecycle & snapshots:** Referenced catalog records are archived, never hard-deleted. Bookings snapshot relevant trip, route, fare, and passenger fields at booking time.
-7. **Serverless & stack constraints:** Web (`Next.js`) and API (`NestJS` on Express) run on Vercel; database is MongoDB Atlas (replica set). No WebSockets, no in-memory session/lock state, no local filesystem persistence, and connection pooling/reuse is mandatory.
-8. **Identifiers & contracts:** Domain `_id` values are application-generated **UUIDv7** strings (never exposed as public booking references). REST endpoints live under `/api/v1` using RFC 7807 Problem Details errors and shared Zod schemas.
+7. **Serverless & stack constraints:** Separate `client/` (`Next.js`) and `server/` (`NestJS` on Express) projects (`npm`) run on Vercel; database is MongoDB Atlas (replica set). No WebSockets, no in-memory session/lock state, no local filesystem persistence, and connection pooling/reuse is mandatory.
+8. **Identifiers & contracts:** Domain `_id` values are application-generated **UUIDv7** strings (never exposed as public booking references). REST endpoints live under `/api/v1` using RFC 7807 Problem Details errors, Zod validation, and OpenAPI-first generated `client/` types.
 
 ### 5.2 Unresolved business rules (`TODO(Q-xxx)` — do not invent)
 Engineering must **not** guess or hardcode defaults for:
@@ -144,7 +144,7 @@ Engineering must **not** guess or hardcode defaults for:
 | In scope (v1 MVP) | Explicitly out of scope (v1 exclusions) |
 |---|---|
 | Responsive web app (Next.js) for passengers, staff, and admins | Native mobile apps (iOS / Android) |
-| Email + password accounts, profile management, JWT + rotating refresh cookie | Social login / SSO, or unapproved auth providers |
+| Email + password accounts, profile management, Better Auth `httpOnly` session cookie + JWT plugin | Social login / SSO, or unapproved auth providers |
 | Journey search (origin, destination, date) and seat/berth selection | Waitlists, overbooking, or real-time WebSocket seat push |
 | Atomic booking creation & cancellation (no payment, no refund) | Online payments, gateways, card data, refunds, chargebacks, reconciliation |
 | Staff console for catalog, schedules, fares, bookings, and scoped reports | Multi-operator onboarding, marketplace search, or per-operator billing |
@@ -164,7 +164,7 @@ Engineering must **not** guess or hardcode defaults for:
 | **Duplicate / invalid cancellation** | User attempts to cancel an already-cancelled booking, another passenger's booking, or outside permitted policy (`Q-001`). | Cancelling another user's booking returns `403`/`404` (IDOR-safe); cancelling outside policy returns `422`; idempotent retry of the same cancellation request replays the cancellation outcome cleanly. |
 | **Catalog mutation after booking** | Staff updates a fare, renames a station, or archives a train/route after bookings exist. | Referenced catalog records cannot be hard-deleted (archived only). Existing bookings retain their snapshotted trip, route, fare, and passenger values unaltered. |
 | **Cross-operator & IDOR access** | `operator` A queries or mutates `operator` B's trip/booking, or tampers with `operatorId` in request body/query. | Server ignores client-supplied `operatorId` for staff actions and derives scope from authenticated membership; cross-operator access fails with `403`/`404` and has automated negative tests. |
-| **Refresh token theft / reuse** | An old rotated refresh token is replayed after rotation. | Token reuse is detected, the entire refresh token family is revoked, `401` is returned, and an audit/security log event (without raw token/PII) is emitted. |
+| **Session / token misuse or revocation** | An invalidated Better Auth session cookie or revoked/expired JWT is presented after logout, password reset, or account disablement. | Server rejects the request (`401`), clears/ignores invalid session state, and emits an audit/security log event (without raw token/PII). |
 | **Notification provider outage** | Email/SMS provider returns 5xx or times out during booking/cancellation. | Booking/cancellation still succeeds (`201`/`200`) because outbox rows commit locally; background worker retries with backoff up to a bounded limit before marking poison/alerting. |
 | **Timezone & midnight boundary** | Train departs at 00:15 `Asia/Dhaka` (18:15 UTC previous day). | Searching by `Asia/Dhaka` travel date returns the trip on the local departure date; stored instant remains UTC (`18:15Z`), displayed in `Asia/Dhaka` (`00:15 +06:00`). |
 | **Database outage / transient tx error** | MongoDB experiences failover or `TransientTransactionError` during booking. | Bounded retry runs only for safe transient errors; if unrecoverable, transaction aborts cleanly, returns `503` retryable error with correlation ID, and leaves zero partial booking/allocation state. |

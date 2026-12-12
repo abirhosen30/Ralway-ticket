@@ -86,7 +86,7 @@ The system has one non-negotiable correctness requirement: **no double booking**
 
 | ID | Requirement | Target | Status | Verification |
 |---|---|---|---|---|
-| NFR-024 | Secure authentication | Argon2id, JWT access, rotating refresh cookie, rate limiting | Required | Security tests, review |
+| NFR-024 | Secure authentication | Better Auth (Argon2id, `httpOnly` session cookies + JWT plugin), rate limiting | Required | Security tests, review |
 | NFR-025 | Authorization | Deny by default; server-side role and object-level checks | Required | Role/endpoint test matrix |
 | NFR-026 | Input safety | Validate all input; prevent NoSQL injection and mass assignment | Required | Security tests |
 | NFR-027 | Transport security | TLS everywhere; HSTS | Required | Configuration review |

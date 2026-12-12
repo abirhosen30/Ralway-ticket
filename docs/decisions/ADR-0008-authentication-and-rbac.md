@@ -1,6 +1,6 @@
 # ADR-0008: Authentication, token lifecycle, and RBAC
 
-> **Status:** Accepted · **Date:** 2026-12-11 · **Owner:** Security / Architecture
+> **Status:** Superseded by [ADR-0013](ADR-0013-better-auth-jwt-and-rbac.md) · **Date:** 2026-12-11 · **Owner:** Security / Architecture
 
 ## Context
 The platform serves passengers, operator staff, and administrators (`FR-001`, `FR-002`). Stateless Vercel serverless functions rule out in-memory sessions, while OWASP ASVS Level 2 targets require strong password hashing, token theft mitigation, and strict server-side authorization.

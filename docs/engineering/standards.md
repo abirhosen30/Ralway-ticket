@@ -1,6 +1,6 @@
 # Engineering Standards
 
-> **Status:** Accepted for Phase 1 planning · **Owner:** Engineering · **Last updated:** 2026-12-11
+> **Status:** Accepted for Phase 1 planning · **Owner:** Engineering · **Last updated:** 2026-12-12
 
 These standards keep the codebase consistent, reviewable, and safe. They apply to every application and package unless an approved ADR says otherwise.
 
@@ -30,15 +30,12 @@ Related documents:
 
 ## 2. Repository and module structure
 
-### 2.1 Workspace layout
+### 2.1 Project layout (separate client and server, no monorepo)
 
 ```text
-apps/
-  api/                  NestJS API
-  web/                  Next.js web app
-packages/
-  contracts/            Shared Zod schemas, API types, stable error codes
-  config/               Shared TypeScript, ESLint, and Prettier configuration
+server/                 Independent NestJS API project (npm, Better Auth, OpenAPI)
+  src/modules/...
+client/                 Independent Next.js web app (npm, generated OpenAPI types)
 ```
 
 ### 2.2 API module layout
@@ -148,23 +145,22 @@ api → application → domain
 
 ### Authentication
 
-- Access token sent as `Authorization: Bearer <token>`.
-- Refresh token in an `httpOnly`, `Secure`, `SameSite` cookie.
-- Never store tokens in `localStorage` or `sessionStorage`.
-- CSRF protection is required for cookie-authenticated state-changing requests.
-- CORS uses an explicit allowlist.
+- Browser authentication uses Better Auth `httpOnly`, `Secure`, `SameSite` session cookies backed by MongoDB `sessions`, with Better Auth `jwt` plugin / `cookieCache` (`strategy: "jwt"`) where JWT verification is required.
+- Never store session tokens or JWTs in `localStorage` or `sessionStorage`.
+- CSRF/Origin protection (`trustedOrigins` and `SameSite` rules) is required for cookie-authenticated state-changing requests.
+- CORS uses an explicit allowlist with `credentials: true` (never `*`).
 
 ---
 
 ## 6. Validation and contracts
 
-- Shared request/response schemas live in `packages/contracts`.
+- `server/` validates boundary inputs with Zod/DTOs and publishes the authoritative OpenAPI specification (`openapi.json`); `client/` generates TypeScript types and request helpers from it.
 - Use Zod at system boundaries: HTTP input, environment configuration, external provider responses.
 - Strip unknown fields; do not pass raw bodies to persistence.
 - Validate semantic rules in the domain layer.
-- Reuse generated or shared types where practical; do not duplicate enum values.
+- Reuse generated OpenAPI types where practical; do not duplicate contract definitions manually.
 - Keep API error codes stable and documented.
-- Contract changes require updating OpenAPI and consumer code in the same change.
+- Contract changes require regenerating OpenAPI and `client/` types in the same change.
 
 ---
 
@@ -232,7 +228,7 @@ See [Data and Consistency](../architecture/data-and-consistency.md).
 - Next.js App Router.
 - Server components by default; client components only for interactivity, browser APIs, or stateful UI.
 - Never expose secrets or privileged database/API access to the browser.
-- Use the shared contract schemas for form validation.
+- Use OpenAPI-generated types and client-side Zod schemas aligned with the `server/` OpenAPI contract for form validation.
 - Handle loading, empty, error, and unauthorized states explicitly.
 - All forms have labels, inline errors, and keyboard support.
 - Announce asynchronous status changes to assistive technology.
@@ -263,7 +259,7 @@ See [Data and Consistency](../architecture/data-and-consistency.md).
 
 ## 13. Dependencies and tooling
 
-- Use pnpm workspaces and commit the lockfile.
+- Use `npm` independently in `server/` and `client/` and commit each project's `package-lock.json`.
 - Pin Node.js to an active LTS version via the repository configuration.
 - New dependencies require justification: maintenance, security, bundle/runtime impact, and license.
 - Prefer platform/framework features over small utility packages.
