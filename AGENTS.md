@@ -114,8 +114,8 @@ These choices are **accepted** unless a new ADR supersedes them.
 ### Planned repository layout
 
 ```text
-server/                 Independent NestJS API project (package.json, domain modules, Better Auth, OpenAPI)
-client/                 Independent Next.js project (package.json, App Router, generated OpenAPI types)
+server/                 Independent NestJS API project (server/AGENTS.md, Better Auth, OpenAPI)
+client/                 Independent Next.js project (client/AGENTS.md, App Router, OpenAPI types)
 docs/
   product/              Vision, scope, requirements, glossary
   architecture/         System design, domain model, data consistency, NFRs
@@ -489,7 +489,18 @@ These must be answered before the dependent implementation phase begins. The mas
 ## 16. Key links
 
 - [README](README.md)
+- [Client Instructions](client/AGENTS.md)
+- [Server Instructions](server/AGENTS.md)
 - [Documentation Index](docs/README.md)
+- [SRS (01-requirements.md)](docs/01-requirements.md)
+- [Business Logic (02-business-logic.md)](docs/02-business-logic.md)
+- [System Architecture (03-architecture.md)](docs/03-architecture.md)
+- [Database Design (04-database-design.md)](docs/04-database-design.md)
+- [REST API Design (05-api-design.md)](docs/05-api-design.md) & [OpenAPI 3.1](docs/openapi.yaml)
+- [UI/UX Design (06-ui-ux-design.md)](docs/06-ui-ux-design.md)
+- [Security & Testing (07-security-testing.md)](docs/07-security-testing.md)
+- [Development Roadmap (08-development-roadmap.md)](docs/08-development-roadmap.md)
+- [Release Readiness Report (09-release-report.md)](docs/09-release-report.md)
 - [Vision and Objectives](docs/product/vision.md)
 - [V1 Scope and Requirements](docs/product/scope-v1.md)
 - [Glossary](docs/product/glossary.md)
@@ -498,10 +509,4 @@ These must be answered before the dependent implementation phase begins. The mas
 - [Data and Consistency](docs/architecture/data-and-consistency.md)
 - [Non-Functional Requirements](docs/architecture/non-functional-requirements.md)
 - [Engineering Standards](docs/engineering/standards.md)
-- [Security Requirements](docs/engineering/security.md)
-- [Testing Strategy](docs/engineering/testing.md)
-- [Git and Review](docs/engineering/git-and-review.md)
-- [Environments and Deployment](docs/operations/environments-and-deployment.md)
-- [Observability](docs/operations/observability.md)
 - [Decision Log](docs/decisions/README.md)
-- [Roadmap](docs/roadmap.md)
