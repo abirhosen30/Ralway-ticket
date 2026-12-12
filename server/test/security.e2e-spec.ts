@@ -8,6 +8,7 @@ import { SESSION_VERIFIER } from '../src/modules/identity/api/auth.guard';
 import { APP_ENV } from '../src/modules/platform/config/env.schema';
 import { ProblemDetailsFilter } from '../src/modules/platform/http/problem-details.filter';
 import { QuerySanitizerPipe } from '../src/modules/platform/http/query-sanitizer.pipe';
+import { createSecurityHeadersMiddleware } from '../src/modules/platform/http/security-headers.middleware';
 import { JsonLoggerService } from '../src/modules/platform/logging/json-logger.service';
 
 const OP_1 = generateUuidV7();
@@ -76,6 +77,13 @@ describe('Security & RBAC Authorization Matrix (e2e)', () => {
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix('api/v1');
+    app.enableCors({
+      origin: ['http://localhost:3000'],
+      credentials: true,
+      methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Correlation-Id'],
+    });
+    app.use(createSecurityHeadersMiddleware(true));
     app.useGlobalPipes(new QuerySanitizerPipe());
     app.useGlobalFilters(new ProblemDetailsFilter(app.get(JsonLoggerService)));
     await app.init();
@@ -152,5 +160,52 @@ describe('Security & RBAC Authorization Matrix (e2e)', () => {
       .set('Authorization', 'Bearer cron-secret-value-123');
     expect(valid.status).toBe(200);
     expect(valid.body.processedCount).toBe(0);
+  });
+
+  it('sets OWASP security headers and enforces strict CORS allowlist', async () => {
+    const allowed = await request(app.getHttpServer())
+      .get('/api/v1/health/live')
+      .set('Origin', 'http://localhost:3000');
+
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers['content-security-policy']).toBe(
+      "default-src 'none'; frame-ancestors 'none'",
+    );
+    expect(allowed.headers['x-content-type-options']).toBe('nosniff');
+    expect(allowed.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(allowed.headers['x-frame-options']).toBe('DENY');
+    expect(allowed.headers['permissions-policy']).toBe(
+      'camera=(), microphone=(), geolocation=()',
+    );
+    expect(allowed.headers['strict-transport-security']).toBe(
+      'max-age=31536000; includeSubDomains',
+    );
+    expect(allowed.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+    expect(allowed.headers['access-control-allow-credentials']).toBe('true');
+
+    const disallowed = await request(app.getHttpServer())
+      .get('/api/v1/health/live')
+      .set('Origin', 'https://evil.example');
+    expect(disallowed.status).toBe(200);
+    expect(disallowed.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
+  it('rejects NoSQL injection operators ($ and .) and enforces deny-by-default (TC-014)', async () => {
+    const unauthMe = await request(app.getHttpServer()).get('/api/v1/users/me');
+    expect(unauthMe.status).toBe(401);
+
+    const dollarKey = await request(app.getHttpServer())
+      .post('/api/v1/bookings')
+      .set('x-test-role', 'passenger')
+      .set('Idempotency-Key', 'nosql-test-key')
+      .send({ $where: '1 == 1' });
+    expect(dollarKey.status).toBe(400);
+
+    const dottedKey = await request(app.getHttpServer())
+      .post('/api/v1/bookings')
+      .set('x-test-role', 'passenger')
+      .set('Idempotency-Key', 'nosql-test-key-2')
+      .send({ 'user.role': 'admin' });
+    expect(dottedKey.status).toBe(400);
   });
 });

@@ -1,10 +1,10 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { APP_ENV, AppEnv } from './modules/platform/config/env.schema';
 import { ProblemDetailsFilter } from './modules/platform/http/problem-details.filter';
 import { QuerySanitizerPipe } from './modules/platform/http/query-sanitizer.pipe';
+import { createSecurityHeadersMiddleware } from './modules/platform/http/security-headers.middleware';
 import { JsonLoggerService } from './modules/platform/logging/json-logger.service';
 
 export async function bootstrap(): Promise<void> {
@@ -22,19 +22,7 @@ export async function bootstrap(): Promise<void> {
     allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Correlation-Id'],
   });
 
-  app.use((_req: Request, res: Response, next: NextFunction) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('X-Frame-Options', 'DENY');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
-    if (env.NODE_ENV === 'production') {
-      res.setHeader(
-        'Strict-Transport-Security',
-        'max-age=31536000; includeSubDomains',
-      );
-    }
-    next();
-  });
+  app.use(createSecurityHeadersMiddleware(env.NODE_ENV === 'production'));
 
   app.useGlobalPipes(new QuerySanitizerPipe());
   app.useGlobalFilters(new ProblemDetailsFilter(logger));
