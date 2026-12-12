@@ -1,0 +1,3419 @@
+openapi: 3.1.0
+info:
+  title: Railway Ticket Booking System API
+  version: 1.0.0
+  summary: Versioned REST API (/api/v1) for the Bangladesh single-operator (operator-ready) railway ticket booking platform.
+  description: |
+    Authoritative v1 OpenAPI 3.1 specification generated from the server contract design.
+    - Authentication is handled by Better Auth mounted at `/api/auth/*` inside `server/` (ADR-0013):
+      `httpOnly` session cookies (`cookieAuth`) and Better Auth JWTs (`bearerAuth`).
+    - All monetary amounts use integer `poisha` with explicit `currency: "BDT"` (ADR-0011).
+    - All timestamps are UTC ISO 8601 (`date-time`); schedule service dates use `YYYY-MM-DD` in `Asia/Dhaka` (UTC+6).
+    - No online payments or monetary refunds exist in v1 (ADR-0001).
+    - Unresolved business rules are marked `TODO(Q-xxx)` and must not be assumed before product sign-off.
+  x-v1-exclusions:
+    payments: Excluded in v1 per ADR-0001; no /payments or /refunds endpoints or card fields exist.
+servers:
+  - url: /api/v1
+    description: Same-site Vercel rewrite or server API base path (/api/v1)
+tags:
+  - name: Health
+    description: Liveness and readiness probes
+  - name: Users
+    description: Authenticated account context (complementing Better Auth /api/auth/*)
+  - name: Passengers
+    description: Authenticated passenger profile management
+  - name: Search
+    description: Public journey search, station lookup, and advisory seat maps
+  - name: Bookings
+    description: Transactional booking creation, history, and no-refund cancellation
+  - name: Catalog
+    description: Operator-scoped stations, routes, trains, coaches, seats, and fares
+  - name: Scheduling
+    description: Operator-scoped service calendars and scheduled trips
+  - name: Reporting
+    description: Bounded operational reports
+  - name: Administration
+    description: Platform-level operators, memberships, users, and audit events
+  - name: InternalJobs
+    description: Authenticated scheduled worker endpoints (cronAuth only)
+security:
+  - cookieAuth: []
+  - bearerAuth: []
+
+paths:
+  /health/live:
+    get:
+      tags: [Health]
+      operationId: getLiveness
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: API process is responsive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LivenessResponse"
+
+  /health/ready:
+    get:
+      tags: [Health]
+      operationId: getReadiness
+      summary: Readiness probe (MongoDB Atlas connectivity)
+      security: []
+      responses:
+        "200":
+          description: Dependencies are reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUserContext
+      summary: Get authenticated user account summary, role, and active operator memberships
+      responses:
+        "200":
+          description: Authenticated user context
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CurrentUserContext"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /passengers/me:
+    get:
+      tags: [Passengers]
+      operationId: getMyPassengerProfile
+      summary: Get authenticated user's passenger profile
+      responses:
+        "200":
+          description: Current passenger profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PassengerProfile"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Passengers]
+      operationId: updateMyPassengerProfile
+      summary: Update permitted passenger profile fields
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePassengerProfileRequest"
+      responses:
+        "200":
+          description: Updated passenger profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PassengerProfile"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /stations:
+    get:
+      tags: [Search, Catalog]
+      operationId: listStations
+      summary: List stations (public active list, or operator-scoped status filter for staff)
+      security: []
+      parameters:
+        - name: search
+          in: query
+          description: Prefix-anchored station code or name filter (no arbitrary regex)
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: status
+          in: query
+          description: Staff/admin only filter; public requests always return active stations
+          schema:
+            $ref: "#/components/schemas/CatalogStatus"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated stations list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StationListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+    post:
+      tags: [Catalog]
+      operationId: createStation
+      summary: Create a station (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateStationRequest"
+      responses:
+        "201":
+          description: Station created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /stations/{stationId}:
+    get:
+      tags: [Catalog]
+      operationId: getStation
+      summary: Get station details
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/StationIdParam"
+      responses:
+        "200":
+          description: Station details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Catalog]
+      operationId: updateStation
+      summary: Update a station (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/StationIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStationRequest"
+      responses:
+        "200":
+          description: Updated station
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /stations/{stationId}/archive:
+    post:
+      tags: [Catalog]
+      operationId: archiveStation
+      summary: Archive a station instead of hard-deleting (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/StationIdParam"
+      responses:
+        "200":
+          description: Station archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /routes:
+    get:
+      tags: [Catalog]
+      operationId: listRoutes
+      summary: List routes for operator/admin
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/CatalogStatus"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated routes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RouteListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Catalog]
+      operationId: createRoute
+      summary: Create a route and its ordered route stops (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRouteRequest"
+      responses:
+        "201":
+          description: Route created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /routes/{routeId}:
+    get:
+      tags: [Catalog]
+      operationId: getRoute
+      summary: Get route and ordered stops (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/RouteIdParam"
+      responses:
+        "200":
+          description: Route details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Catalog]
+      operationId: updateRoute
+      summary: Update route metadata or stops (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/RouteIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRouteRequest"
+      responses:
+        "200":
+          description: Updated route
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /routes/{routeId}/archive:
+    post:
+      tags: [Catalog]
+      operationId: archiveRoute
+      summary: Archive a route (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/RouteIdParam"
+      responses:
+        "200":
+          description: Route archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Route"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /trains:
+    get:
+      tags: [Catalog]
+      operationId: listTrains
+      summary: List trains (operator or admin)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/CatalogStatus"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated trains
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TrainListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Catalog]
+      operationId: createTrain
+      summary: Create a train with data-driven configuredSeatCount (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTrainRequest"
+      responses:
+        "201":
+          description: Train created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Train"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trains/{trainId}:
+    get:
+      tags: [Catalog]
+      operationId: getTrain
+      summary: Get train details (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+      responses:
+        "200":
+          description: Train details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Train"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Catalog]
+      operationId: updateTrain
+      summary: Update train details (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTrainRequest"
+      responses:
+        "200":
+          description: Updated train
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Train"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trains/{trainId}/archive:
+    post:
+      tags: [Catalog]
+      operationId: archiveTrain
+      summary: Archive a train (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+      responses:
+        "200":
+          description: Train archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Train"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /trains/{trainId}/coaches:
+    get:
+      tags: [Catalog]
+      operationId: listTrainCoaches
+      summary: List coaches of a train (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+      responses:
+        "200":
+          description: Coaches list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Coach"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Catalog]
+      operationId: createTrainCoach
+      summary: Add a coach to a train (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCoachRequest"
+      responses:
+        "201":
+          description: Coach created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coach"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trains/{trainId}/coaches/{coachId}:
+    patch:
+      tags: [Catalog]
+      operationId: updateTrainCoach
+      summary: Update a coach (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+        - $ref: "#/components/parameters/CoachIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCoachRequest"
+      responses:
+        "200":
+          description: Coach updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coach"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trains/{trainId}/coaches/{coachId}/archive:
+    post:
+      tags: [Catalog]
+      operationId: archiveTrainCoach
+      summary: Archive a coach (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+        - $ref: "#/components/parameters/CoachIdParam"
+      responses:
+        "200":
+          description: Coach archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Coach"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /trains/{trainId}/seats:
+    get:
+      tags: [Catalog]
+      operationId: listTrainSeats
+      summary: List seats defined on a train (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+        - name: coachId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated seats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeatListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Catalog]
+      operationId: createTrainSeats
+      summary: Create seats within a train coach up to configuredSeatCount (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSeatsRequest"
+      responses:
+        "201":
+          description: Seats created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Seat"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trains/{trainId}/seats/{seatId}:
+    patch:
+      tags: [Catalog]
+      operationId: updateTrainSeat
+      summary: Update a seat (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+        - $ref: "#/components/parameters/SeatIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSeatRequest"
+      responses:
+        "200":
+          description: Seat updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seat"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trains/{trainId}/seats/{seatId}/archive:
+    post:
+      tags: [Catalog]
+      operationId: archiveTrainSeat
+      summary: Archive a seat (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TrainIdParam"
+        - $ref: "#/components/parameters/SeatIdParam"
+      responses:
+        "200":
+          description: Seat archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Seat"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /fares:
+    get:
+      tags: [Catalog]
+      operationId: listFares
+      summary: List fares (operator or admin; pricing model TODO(Q-004))
+      parameters:
+        - name: routeId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/CatalogStatus"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated fares
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FareListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Catalog]
+      operationId: createFare
+      summary: Create a fare rule in integer poisha BDT (operator or admin; TODO(Q-004))
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateFareRequest"
+      responses:
+        "201":
+          description: Fare created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fare"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /fares/{fareId}:
+    get:
+      tags: [Catalog]
+      operationId: getFare
+      summary: Get fare details (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/FareIdParam"
+      responses:
+        "200":
+          description: Fare details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fare"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Catalog]
+      operationId: updateFare
+      summary: Update a fare (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/FareIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateFareRequest"
+      responses:
+        "200":
+          description: Fare updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fare"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /fares/{fareId}/archive:
+    post:
+      tags: [Catalog]
+      operationId: archiveFare
+      summary: Archive a fare (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/FareIdParam"
+      responses:
+        "200":
+          description: Fare archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Fare"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /service-calendars:
+    get:
+      tags: [Scheduling]
+      operationId: listServiceCalendars
+      summary: List service calendars (operator or admin; TODO(Q-005))
+      parameters:
+        - name: routeId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated service calendars
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceCalendarListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Scheduling]
+      operationId: createServiceCalendar
+      summary: Create a service calendar (operator or admin; TODO(Q-005))
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateServiceCalendarRequest"
+      responses:
+        "201":
+          description: Service calendar created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceCalendar"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /service-calendars/{calendarId}:
+    get:
+      tags: [Scheduling]
+      operationId: getServiceCalendar
+      summary: Get service calendar details (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/CalendarIdParam"
+      responses:
+        "200":
+          description: Service calendar details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceCalendar"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Scheduling]
+      operationId: updateServiceCalendar
+      summary: Update a service calendar (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/CalendarIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateServiceCalendarRequest"
+      responses:
+        "200":
+          description: Updated service calendar
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceCalendar"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /service-calendars/{calendarId}/archive:
+    post:
+      tags: [Scheduling]
+      operationId: archiveServiceCalendar
+      summary: Archive a service calendar (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/CalendarIdParam"
+      responses:
+        "200":
+          description: Service calendar archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServiceCalendar"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /staff/trips:
+    get:
+      tags: [Scheduling]
+      operationId: listStaffTrips
+      summary: List scheduled trips for staff schedule management (operator-scoped or admin)
+      parameters:
+        - name: serviceDateDhaka
+          in: query
+          schema:
+            $ref: "#/components/schemas/DhakaDate"
+        - name: routeId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/TripStatus"
+        - name: operatorId
+          in: query
+          description: Admin-only optional filter (derived from membership for operator)
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: ["departureAtUtc:asc", "departureAtUtc:desc"]
+            default: "departureAtUtc:asc"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated staff trips list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetailListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trips:
+    get:
+      tags: [Search]
+      operationId: searchTrips
+      summary: Search bookable trips by origin, destination, and Asia/Dhaka date (advisory availability)
+      security: []
+      parameters:
+        - name: originStationId
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: destinationStationId
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: serviceDateDhaka
+          in: query
+          required: true
+          description: Departure date in Asia/Dhaka (YYYY-MM-DD)
+          schema:
+            $ref: "#/components/schemas/DhakaDate"
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: ["departureAtUtc:asc", "departureAtUtc:desc"]
+            default: "departureAtUtc:asc"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated matching trips with advisory availability
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripSearchListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+    post:
+      tags: [Scheduling]
+      operationId: createTrip
+      summary: Create a draft scheduled trip (operator or admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTripRequest"
+      responses:
+        "201":
+          description: Draft trip created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trips/{tripId}:
+    get:
+      tags: [Search, Scheduling]
+      operationId: getTrip
+      summary: Get trip details and ordered stops
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TripIdParam"
+      responses:
+        "200":
+          description: Trip details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Scheduling]
+      operationId: updateTrip
+      summary: Update a scheduled trip (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TripIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTripRequest"
+      responses:
+        "200":
+          description: Updated trip
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trips/{tripId}/seats:
+    get:
+      tags: [Search]
+      operationId: getTripSeatMap
+      summary: Get advisory seat/berth map and availability for a trip (zero PII)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/TripIdParam"
+        - name: fromStopSequence
+          in: query
+          description: Optional origin stop sequence (TODO(Q-005) for segment-based vs whole-trip)
+          schema:
+            type: integer
+            minimum: 0
+        - name: toStopSequence
+          in: query
+          description: Optional destination stop sequence (TODO(Q-005) for segment-based vs whole-trip)
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Advisory seat map
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripSeatMap"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
+  /trips/{tripId}/publish:
+    post:
+      tags: [Scheduling]
+      operationId: publishTrip
+      summary: Validate capacity/stops and transition a draft trip to bookable (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TripIdParam"
+      responses:
+        "200":
+          description: Trip published as bookable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trips/{tripId}/cancel:
+    post:
+      tags: [Scheduling]
+      operationId: cancelTrip
+      summary: Cancel a scheduled trip (operator or admin; disruption handling TODO(Q-019))
+      parameters:
+        - $ref: "#/components/parameters/TripIdParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelTripRequest"
+      responses:
+        "200":
+          description: Trip cancelled
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /trips/{tripId}/archive:
+    post:
+      tags: [Scheduling]
+      operationId: archiveTrip
+      summary: Archive a trip (operator or admin)
+      parameters:
+        - $ref: "#/components/parameters/TripIdParam"
+      responses:
+        "200":
+          description: Trip archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TripDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /bookings:
+    get:
+      tags: [Bookings]
+      operationId: listBookings
+      summary: List bookings (passenger sees own; operator sees own operatorId; admin sees all)
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/BookingStatus"
+        - name: tripId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: reference
+          in: query
+          description: Public booking reference lookup (TODO(Q-006))
+          schema:
+            type: string
+            minLength: 4
+            maxLength: 32
+        - name: sort
+          in: query
+          schema:
+            type: string
+            enum: ["createdAtUtc:desc", "createdAtUtc:asc"]
+            default: "createdAtUtc:desc"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated booking summaries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Bookings]
+      operationId: createBooking
+      summary: Atomically allocate seats and create a booking without payment
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateBookingRequest"
+      responses:
+        "201":
+          description: Booking created atomically (no payment required in v1)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /bookings/{bookingId}:
+    get:
+      tags: [Bookings]
+      operationId: getBooking
+      summary: Get booking detail with IDOR/operator-scope enforcement
+      parameters:
+        - $ref: "#/components/parameters/BookingIdParam"
+      responses:
+        "200":
+          description: Booking detail with immutable trip/fare/passenger snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /bookings/{bookingId}/cancel:
+    post:
+      tags: [Bookings]
+      operationId: cancelBooking
+      summary: Atomically cancel a booking and release seats (no monetary refund in v1)
+      parameters:
+        - $ref: "#/components/parameters/BookingIdParam"
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CancelBookingRequest"
+      responses:
+        "200":
+          description: Booking cancelled and seats released atomically; no monetary refund issued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingCancelResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
+
+  /bookings/{bookingId}/confirm:
+    post:
+      tags: [Bookings]
+      operationId: confirmHeldBooking
+      summary: Confirm a held booking (conditional on temporary hold approval under TODO(Q-011))
+      parameters:
+        - $ref: "#/components/parameters/BookingIdParam"
+        - $ref: "#/components/parameters/IdempotencyKeyParam"
+      responses:
+        "200":
+          description: Held booking confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingDetail"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /reports/bookings-summary:
+    get:
+      tags: [Reporting]
+      operationId: getBookingsSummaryReport
+      summary: Bounded operational summary report (operator-scoped for staff; global/filtered for admin; TODO(Q-010))
+      parameters:
+        - name: fromDateDhaka
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/DhakaDate"
+        - name: toDateDhaka
+          in: query
+          required: true
+          schema:
+            $ref: "#/components/schemas/DhakaDate"
+        - name: operatorId
+          in: query
+          description: Admin-only optional operator filter (ignored/rejected for operator role)
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Bounded operational report summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookingsSummaryReportResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /admin/operators:
+    get:
+      tags: [Administration]
+      operationId: listOperators
+      summary: List railway operators (admin only)
+      parameters:
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated operators
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+    post:
+      tags: [Administration]
+      operationId: createOperator
+      summary: Create an operator record (admin only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOperatorRequest"
+      responses:
+        "201":
+          description: Operator created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operator"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/operators/{operatorId}:
+    get:
+      tags: [Administration]
+      operationId: getOperator
+      summary: Get operator details (admin only)
+      parameters:
+        - $ref: "#/components/parameters/OperatorIdParam"
+      responses:
+        "200":
+          description: Operator details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operator"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Administration]
+      operationId: updateOperator
+      summary: Update an operator (admin only)
+      parameters:
+        - $ref: "#/components/parameters/OperatorIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOperatorRequest"
+      responses:
+        "200":
+          description: Updated operator
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operator"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/operators/{operatorId}/archive:
+    post:
+      tags: [Administration]
+      operationId: archiveOperator
+      summary: Archive an operator (admin only)
+      parameters:
+        - $ref: "#/components/parameters/OperatorIdParam"
+      responses:
+        "200":
+          description: Operator archived
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Operator"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/operators/{operatorId}/memberships:
+    get:
+      tags: [Administration]
+      operationId: listOperatorMemberships
+      summary: List staff memberships for an operator (admin only)
+      parameters:
+        - $ref: "#/components/parameters/OperatorIdParam"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated memberships
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorMembershipListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Administration]
+      operationId: assignOperatorMembership
+      summary: Assign a staff user to an operator (admin only; TODO(Q-012))
+      parameters:
+        - $ref: "#/components/parameters/OperatorIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOperatorMembershipRequest"
+      responses:
+        "201":
+          description: Membership assigned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorMembership"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /admin/operators/{operatorId}/memberships/{membershipId}/revoke:
+    post:
+      tags: [Administration]
+      operationId: revokeOperatorMembership
+      summary: Revoke an operator staff membership (admin only)
+      parameters:
+        - $ref: "#/components/parameters/OperatorIdParam"
+        - $ref: "#/components/parameters/MembershipIdParam"
+      responses:
+        "200":
+          description: Membership revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OperatorMembership"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/users:
+    get:
+      tags: [Administration]
+      operationId: listUsers
+      summary: List platform users (admin only)
+      parameters:
+        - name: role
+          in: query
+          schema:
+            $ref: "#/components/schemas/UserRole"
+        - name: status
+          in: query
+          schema:
+            $ref: "#/components/schemas/UserStatus"
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated sanitized user summaries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /admin/users/{userId}:
+    get:
+      tags: [Administration]
+      operationId: getUser
+      summary: Get sanitized user summary (admin only)
+      parameters:
+        - $ref: "#/components/parameters/UserIdParam"
+      responses:
+        "200":
+          description: Sanitized user summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /admin/users/{userId}/role:
+    patch:
+      tags: [Administration]
+      operationId: updateUserRole
+      summary: Change user role with last-admin protection, Better Auth session revocation, and audit event (admin only)
+      parameters:
+        - $ref: "#/components/parameters/UserIdParam"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRoleRequest"
+      responses:
+        "200":
+          description: Role updated and sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /admin/users/{userId}/disable:
+    post:
+      tags: [Administration]
+      operationId: disableUser
+      summary: Disable a user account and revoke all active Better Auth sessions (admin only)
+      parameters:
+        - $ref: "#/components/parameters/UserIdParam"
+      responses:
+        "200":
+          description: User disabled and sessions revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UserSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+
+  /admin/audit-events:
+    get:
+      tags: [Administration]
+      operationId: listAuditEvents
+      summary: Query immutable audit events (admin only; operator access TODO(Q-012))
+      parameters:
+        - name: entityType
+          in: query
+          schema:
+            type: string
+            maxLength: 64
+        - name: entityId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: actorId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: operatorId
+          in: query
+          schema:
+            $ref: "#/components/schemas/Uuid"
+        - name: fromUtc
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: toUtc
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - $ref: "#/components/parameters/CursorParam"
+        - $ref: "#/components/parameters/LimitParam"
+      responses:
+        "200":
+          description: Paginated immutable audit records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditEventListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /internal/jobs/notifications/dispatch:
+    post:
+      tags: [InternalJobs]
+      operationId: dispatchPendingNotifications
+      summary: Claim and dispatch pending notification_outbox records asynchronously (TODO(Q-008))
+      security:
+        - cronAuth: []
+      responses:
+        "200":
+          description: Batch processed idempotently
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRunResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+  /internal/jobs/holds/expire:
+    post:
+      tags: [InternalJobs]
+      operationId: expireOverdueHolds
+      summary: Atomically expire overdue held bookings and release seat_allocations (conditional on TODO(Q-011))
+      security:
+        - cronAuth: []
+      responses:
+        "200":
+          description: Expiry batch processed idempotently
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobRunResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: better-auth.session_token
+      description: Better Auth signed httpOnly session cookie (ADR-0013)
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Short-lived JWT issued by Better Auth jwt plugin (/api/auth/token) and verified via JWKS
+    cronAuth:
+      type: http
+      scheme: bearer
+      description: Shared secret/signature for Vercel Cron or internal background workers
+
+  parameters:
+    CursorParam:
+      name: cursor
+      in: query
+      description: Opaque pagination cursor from meta.nextCursor
+      schema:
+        type: string
+        maxLength: 512
+    LimitParam:
+      name: limit
+      in: query
+      description: Bounded page size (1 to 100)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    IdempotencyKeyParam:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated idempotency key (recommended UUIDv4/v7) scoped per actor and operation
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+    StationIdParam:
+      name: stationId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    RouteIdParam:
+      name: routeId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    TrainIdParam:
+      name: trainId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    CoachIdParam:
+      name: coachId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    SeatIdParam:
+      name: seatId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    FareIdParam:
+      name: fareId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    CalendarIdParam:
+      name: calendarId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    TripIdParam:
+      name: tripId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    BookingIdParam:
+      name: bookingId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    OperatorIdParam:
+      name: operatorId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    MembershipIdParam:
+      name: membershipId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+    UserIdParam:
+      name: userId
+      in: path
+      required: true
+      schema:
+        $ref: "#/components/schemas/Uuid"
+
+  responses:
+    BadRequest:
+      description: Malformed request syntax, invalid ID format, or missing required header
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Unauthorized:
+      description: Missing, invalid, expired, or revoked authentication
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Forbidden:
+      description: Authenticated actor lacks required role or operator scope
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    NotFound:
+      description: Resource not found or hidden by access scope
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    Conflict:
+      description: Concurrency conflict (seat already allocated, duplicate code, version mismatch, or idempotency conflict)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    UnprocessableEntity:
+      description: Semantically invalid request against domain or business rules
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+            minimum: 1
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    ServiceUnavailable:
+      description: Temporary database or service unavailability
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+    InternalServerError:
+      description: Unexpected internal server error (never exposes stack traces or driver internals)
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetails"
+
+  schemas:
+    Uuid:
+      type: string
+      format: uuid
+      description: Application-generated UUIDv7 identifier
+    DhakaDate:
+      type: string
+      format: date
+      pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+      description: Calendar date in Asia/Dhaka (YYYY-MM-DD)
+    CurrencyBdt:
+      type: string
+      const: BDT
+    PoishaAmount:
+      type: integer
+      minimum: 0
+      description: Monetary amount in integer poisha (1 BDT = 100 poisha; never floating point)
+    CatalogStatus:
+      type: string
+      enum: [active, archived]
+    UserRole:
+      type: string
+      enum: [passenger, operator, admin]
+    UserStatus:
+      type: string
+      enum: [active, disabled, pending_verification]
+    BookingStatus:
+      type: string
+      enum: [held, confirmed, cancelled, expired]
+      description: held/expired apply only if temporary holds are approved under TODO(Q-011)
+    TripStatus:
+      type: string
+      enum: [draft, bookable, closed, completed, cancelled, archived]
+
+    PaginationMeta:
+      type: object
+      required: [limit, nextCursor, hasMore]
+      properties:
+        limit:
+          type: integer
+        nextCursor:
+          type: ["string", "null"]
+        hasMore:
+          type: boolean
+
+    ProblemDetails:
+      type: object
+      required: [type, title, status, detail, code]
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        code:
+          type: string
+        correlationId:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, code, message]
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+
+    LivenessResponse:
+      type: object
+      required: [status, timestampUtc]
+      properties:
+        status:
+          type: string
+          const: ok
+        timestampUtc:
+          type: string
+          format: date-time
+
+    ReadinessResponse:
+      type: object
+      required: [status, checks, timestampUtc]
+      properties:
+        status:
+          type: string
+          enum: [ready, degraded]
+        checks:
+          type: object
+          required: [mongodb]
+          properties:
+            mongodb:
+              type: string
+              enum: [up, down]
+        timestampUtc:
+          type: string
+          format: date-time
+
+    CurrentUserContext:
+      type: object
+      required: [id, email, name, role, status, emailVerified, twoFactorEnabled, operatorMemberships]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        status:
+          $ref: "#/components/schemas/UserStatus"
+        emailVerified:
+          type: boolean
+        twoFactorEnabled:
+          type: boolean
+          description: TODO(Q-018)
+        operatorMemberships:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperatorMembership"
+
+    PassengerProfile:
+      type: object
+      required: [id, userId, fullName, phone, preferredLocale, version, createdAtUtc, updatedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        userId:
+          $ref: "#/components/schemas/Uuid"
+        fullName:
+          type: string
+        phone:
+          type: ["string", "null"]
+          description: TODO(Q-007)
+        preferredLocale:
+          type: ["string", "null"]
+          enum: ["en", "bn", null]
+          description: TODO(Q-009)
+        version:
+          type: integer
+          minimum: 1
+        createdAtUtc:
+          type: string
+          format: date-time
+        updatedAtUtc:
+          type: string
+          format: date-time
+
+    UpdatePassengerProfileRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        phone:
+          type: ["string", "null"]
+          maxLength: 32
+          description: TODO(Q-007)
+        preferredLocale:
+          type: string
+          enum: [en, bn]
+          description: TODO(Q-009)
+        version:
+          type: integer
+          minimum: 1
+
+    Station:
+      type: object
+      required: [id, operatorId, code, name, nameBn, timezone, status, version, createdAtUtc, archivedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+        name:
+          type: string
+        nameBn:
+          type: ["string", "null"]
+          description: TODO(Q-009)
+        timezone:
+          type: string
+          const: Asia/Dhaka
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+        version:
+          type: integer
+        createdAtUtc:
+          type: string
+          format: date-time
+        archivedAtUtc:
+          type: ["string", "null"]
+          format: date-time
+
+    StationListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Station"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateStationRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+          description: Required for admin; ignored/derived from membership for operator
+        code:
+          type: string
+          minLength: 2
+          maxLength: 16
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        nameBn:
+          type: ["string", "null"]
+          maxLength: 120
+
+    UpdateStationRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        nameBn:
+          type: ["string", "null"]
+          maxLength: 120
+        version:
+          type: integer
+          minimum: 1
+
+    RouteStopInput:
+      type: object
+      additionalProperties: false
+      required: [stationId, sequence, boardingAllowed, alightingAllowed]
+      properties:
+        stationId:
+          $ref: "#/components/schemas/Uuid"
+        sequence:
+          type: integer
+          minimum: 0
+        arrivalOffsetMinutes:
+          type: ["integer", "null"]
+          minimum: 0
+        departureOffsetMinutes:
+          type: ["integer", "null"]
+          minimum: 0
+        distanceKm:
+          type: ["number", "null"]
+          minimum: 0
+          description: TODO(Q-004, Q-005)
+        boardingAllowed:
+          type: boolean
+        alightingAllowed:
+          type: boolean
+
+    RouteStop:
+      allOf:
+        - $ref: "#/components/schemas/RouteStopInput"
+        - type: object
+          required: [id]
+          properties:
+            id:
+              $ref: "#/components/schemas/Uuid"
+
+    Route:
+      type: object
+      required: [id, operatorId, code, name, originStationId, destinationStationId, stops, status, version, createdAtUtc, archivedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+        name:
+          type: string
+        originStationId:
+          $ref: "#/components/schemas/Uuid"
+        destinationStationId:
+          $ref: "#/components/schemas/Uuid"
+        stops:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/RouteStop"
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+        version:
+          type: integer
+        createdAtUtc:
+          type: string
+          format: date-time
+        archivedAtUtc:
+          type: ["string", "null"]
+          format: date-time
+
+    RouteListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Route"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateRouteRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, stops]
+      properties:
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+          minLength: 2
+          maxLength: 32
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        stops:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/RouteStopInput"
+
+    UpdateRouteRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        stops:
+          type: array
+          minItems: 2
+          items:
+            $ref: "#/components/schemas/RouteStopInput"
+        version:
+          type: integer
+          minimum: 1
+
+    Train:
+      type: object
+      required: [id, operatorId, code, name, configuredSeatCount, status, version, createdAtUtc, archivedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+        name:
+          type: string
+        configuredSeatCount:
+          type: integer
+          minimum: 1
+          description: Data-driven train seat capacity (100 in v1; TODO(Q-003))
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+        version:
+          type: integer
+        createdAtUtc:
+          type: string
+          format: date-time
+        archivedAtUtc:
+          type: ["string", "null"]
+          format: date-time
+
+    TrainListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Train"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateTrainRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name, configuredSeatCount]
+      properties:
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        configuredSeatCount:
+          type: integer
+          minimum: 1
+
+    UpdateTrainRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 120
+        configuredSeatCount:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 1
+
+    Coach:
+      type: object
+      required: [id, operatorId, trainId, code, sequence, seatClass, seatCount, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+        sequence:
+          type: integer
+          minimum: 1
+        seatClass:
+          type: string
+          description: TODO(Q-002)
+        seatCount:
+          type: integer
+          minimum: 1
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+
+    CreateCoachRequest:
+      type: object
+      additionalProperties: false
+      required: [code, sequence, seatClass, seatCount]
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 16
+        sequence:
+          type: integer
+          minimum: 1
+        seatClass:
+          type: string
+          description: TODO(Q-002)
+        seatCount:
+          type: integer
+          minimum: 1
+
+    UpdateCoachRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sequence:
+          type: integer
+          minimum: 1
+        seatClass:
+          type: string
+        seatCount:
+          type: integer
+          minimum: 1
+
+    Seat:
+      type: object
+      required: [id, operatorId, trainId, coachId, seatNumber, berthType, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        coachId:
+          $ref: "#/components/schemas/Uuid"
+        seatNumber:
+          type: string
+        berthType:
+          type: string
+          description: TODO(Q-002)
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+
+    SeatListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Seat"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateSeatsRequest:
+      type: object
+      additionalProperties: false
+      required: [coachId, seats]
+      properties:
+        coachId:
+          $ref: "#/components/schemas/Uuid"
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [seatNumber, berthType]
+            properties:
+              seatNumber:
+                type: string
+                minLength: 1
+                maxLength: 16
+              berthType:
+                type: string
+                description: TODO(Q-002)
+
+    UpdateSeatRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        seatNumber:
+          type: string
+          minLength: 1
+          maxLength: 16
+        berthType:
+          type: string
+
+    Fare:
+      type: object
+      required: [id, operatorId, routeId, fromStopSequence, toStopSequence, seatClass, baseAmountPoisha, currency, effectiveFromUtc, effectiveToUtc, status, version]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        fromStopSequence:
+          type: ["integer", "null"]
+          description: TODO(Q-004)
+        toStopSequence:
+          type: ["integer", "null"]
+          description: TODO(Q-004)
+        seatClass:
+          type: string
+          description: TODO(Q-002, Q-004)
+        baseAmountPoisha:
+          $ref: "#/components/schemas/PoishaAmount"
+        currency:
+          $ref: "#/components/schemas/CurrencyBdt"
+        effectiveFromUtc:
+          type: string
+          format: date-time
+        effectiveToUtc:
+          type: ["string", "null"]
+          format: date-time
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+        version:
+          type: integer
+
+    FareListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Fare"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateFareRequest:
+      type: object
+      additionalProperties: false
+      required: [routeId, seatClass, baseAmountPoisha, currency, effectiveFromUtc]
+      properties:
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        fromStopSequence:
+          type: ["integer", "null"]
+          minimum: 0
+        toStopSequence:
+          type: ["integer", "null"]
+          minimum: 1
+        seatClass:
+          type: string
+        baseAmountPoisha:
+          $ref: "#/components/schemas/PoishaAmount"
+        currency:
+          $ref: "#/components/schemas/CurrencyBdt"
+        effectiveFromUtc:
+          type: string
+          format: date-time
+        effectiveToUtc:
+          type: ["string", "null"]
+          format: date-time
+
+    UpdateFareRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        baseAmountPoisha:
+          $ref: "#/components/schemas/PoishaAmount"
+        effectiveToUtc:
+          type: ["string", "null"]
+          format: date-time
+        version:
+          type: integer
+          minimum: 1
+
+    ServiceCalendar:
+      type: object
+      required: [id, operatorId, routeId, trainId, departureTimeDhaka, daysOfWeek, validFromDhaka, validToDhaka, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        departureTimeDhaka:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+        daysOfWeek:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+          description: TODO(Q-005)
+        validFromDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        validToDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+
+    ServiceCalendarListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/ServiceCalendar"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateServiceCalendarRequest:
+      type: object
+      additionalProperties: false
+      required: [routeId, trainId, departureTimeDhaka, daysOfWeek, validFromDhaka, validToDhaka]
+      properties:
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        departureTimeDhaka:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+        daysOfWeek:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        validFromDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        validToDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+
+    UpdateServiceCalendarRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        departureTimeDhaka:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+        daysOfWeek:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+            minimum: 0
+            maximum: 6
+        validToDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+
+    TripStopSummary:
+      type: object
+      required: [sequence, stationId, stationCode, boardingAllowed, alightingAllowed]
+      properties:
+        sequence:
+          type: integer
+          minimum: 0
+        stationId:
+          $ref: "#/components/schemas/Uuid"
+        stationCode:
+          type: string
+        arrivalAtUtc:
+          type: ["string", "null"]
+          format: date-time
+        departureAtUtc:
+          type: ["string", "null"]
+          format: date-time
+        boardingAllowed:
+          type: boolean
+        alightingAllowed:
+          type: boolean
+
+    TripSearchResult:
+      type: object
+      required: [id, operatorId, routeId, trainId, trainCode, trainName, serviceDateDhaka, departureAtUtc, capacity, advisoryAvailableSeats, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        trainCode:
+          type: string
+        trainName:
+          type: string
+        serviceDateDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        departureAtUtc:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+        advisoryAvailableSeats:
+          type: integer
+          minimum: 0
+          description: Advisory count only; revalidated inside booking transaction
+        startingFarePoisha:
+          type: ["integer", "null"]
+          minimum: 0
+          description: TODO(Q-004)
+        currency:
+          $ref: "#/components/schemas/CurrencyBdt"
+        status:
+          $ref: "#/components/schemas/TripStatus"
+
+    TripSearchListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TripSearchResult"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    TripDetail:
+      type: object
+      required: [id, operatorId, routeId, trainId, serviceDateDhaka, departureAtUtc, capacity, status, stops, version, createdAtUtc, updatedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        calendarId:
+          type: ["string", "null"]
+          format: uuid
+        serviceDateDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        departureAtUtc:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+        status:
+          $ref: "#/components/schemas/TripStatus"
+        stops:
+          type: array
+          items:
+            $ref: "#/components/schemas/TripStopSummary"
+        version:
+          type: integer
+        createdAtUtc:
+          type: string
+          format: date-time
+        updatedAtUtc:
+          type: string
+          format: date-time
+
+    TripDetailListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/TripDetail"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateTripRequest:
+      type: object
+      additionalProperties: false
+      required: [routeId, trainId, serviceDateDhaka, departureTimeDhaka]
+      properties:
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        routeId:
+          $ref: "#/components/schemas/Uuid"
+        trainId:
+          $ref: "#/components/schemas/Uuid"
+        calendarId:
+          type: ["string", "null"]
+          format: uuid
+        serviceDateDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        departureTimeDhaka:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+
+    UpdateTripRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        departureTimeDhaka:
+          type: string
+          pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+        status:
+          type: string
+          enum: [draft, closed, completed]
+        version:
+          type: integer
+          minimum: 1
+
+    CancelTripRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+          description: Disruption policy TODO(Q-019)
+
+    TripSeatMap:
+      type: object
+      required: [tripId, capacity, advisoryTimestampUtc, coaches]
+      properties:
+        tripId:
+          $ref: "#/components/schemas/Uuid"
+        capacity:
+          type: integer
+        advisoryTimestampUtc:
+          type: string
+          format: date-time
+        coaches:
+          type: array
+          items:
+            type: object
+            required: [coachId, code, sequence, seatClass, seats]
+            properties:
+              coachId:
+                $ref: "#/components/schemas/Uuid"
+              code:
+                type: string
+              sequence:
+                type: integer
+              seatClass:
+                type: string
+              seats:
+                type: array
+                items:
+                  type: object
+                  required: [seatId, seatNumber, berthType, isAvailable]
+                  properties:
+                    seatId:
+                      $ref: "#/components/schemas/Uuid"
+                    seatNumber:
+                      type: string
+                    berthType:
+                      type: string
+                    isAvailable:
+                      type: boolean
+
+    BookingPassengerInput:
+      type: object
+      additionalProperties: false
+      required: [seatId, fullName]
+      properties:
+        seatId:
+          $ref: "#/components/schemas/Uuid"
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 120
+        identityFields:
+          type: object
+          additionalProperties: true
+          description: Additional passenger fields pending TODO(Q-007)
+
+    CreateBookingRequest:
+      type: object
+      additionalProperties: false
+      required: [tripId, fromStopSequence, toStopSequence, seatIds, passengers]
+      properties:
+        tripId:
+          $ref: "#/components/schemas/Uuid"
+        fromStopSequence:
+          type: integer
+          minimum: 0
+        toStopSequence:
+          type: integer
+          minimum: 1
+        seatIds:
+          type: array
+          minItems: 1
+          description: Max seats per booking pending TODO(Q-002)
+          items:
+            $ref: "#/components/schemas/Uuid"
+        passengers:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/BookingPassengerInput"
+
+    BookingPassenger:
+      type: object
+      required: [id, seatId, seatLabelSnapshot, coachCodeSnapshot, farePoisha, fullName, identityFields, status]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        seatId:
+          $ref: "#/components/schemas/Uuid"
+        seatLabelSnapshot:
+          type: string
+        coachCodeSnapshot:
+          type: string
+        farePoisha:
+          $ref: "#/components/schemas/PoishaAmount"
+        fullName:
+          type: string
+        identityFields:
+          type: object
+          additionalProperties: true
+        status:
+          type: string
+          enum: [active, cancelled]
+
+    BookingSummary:
+      type: object
+      required: [id, reference, operatorId, tripId, status, totalPoisha, currency, createdAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        reference:
+          type: string
+          description: Unique non-sequential public PNR (TODO(Q-006))
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        tripId:
+          $ref: "#/components/schemas/Uuid"
+        status:
+          $ref: "#/components/schemas/BookingStatus"
+        totalPoisha:
+          $ref: "#/components/schemas/PoishaAmount"
+        currency:
+          $ref: "#/components/schemas/CurrencyBdt"
+        createdAtUtc:
+          type: string
+          format: date-time
+
+    BookingListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingSummary"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    BookingDetail:
+      type: object
+      required:
+        - id
+        - reference
+        - operatorId
+        - userId
+        - tripId
+        - fromStopSequence
+        - toStopSequence
+        - status
+        - totalPoisha
+        - currency
+        - paymentRequired
+        - snapshot
+        - passengers
+        - version
+        - createdAtUtc
+        - updatedAtUtc
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        reference:
+          type: string
+          description: TODO(Q-006)
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        userId:
+          $ref: "#/components/schemas/Uuid"
+        tripId:
+          $ref: "#/components/schemas/Uuid"
+        fromStopSequence:
+          type: integer
+        toStopSequence:
+          type: integer
+        status:
+          $ref: "#/components/schemas/BookingStatus"
+        totalPoisha:
+          $ref: "#/components/schemas/PoishaAmount"
+        currency:
+          $ref: "#/components/schemas/CurrencyBdt"
+        paymentRequired:
+          type: boolean
+          const: false
+          description: No online payments in v1 (ADR-0001)
+        expiresAtUtc:
+          type: ["string", "null"]
+          format: date-time
+          description: TODO(Q-011)
+        confirmedAtUtc:
+          type: ["string", "null"]
+          format: date-time
+        cancelledAtUtc:
+          type: ["string", "null"]
+          format: date-time
+        cancellationReason:
+          type: ["string", "null"]
+        snapshot:
+          type: object
+          required: [trainCode, trainName, originStationCode, destinationStationCode, serviceDateDhaka, departureAtUtc]
+          properties:
+            trainCode:
+              type: string
+            trainName:
+              type: string
+            originStationCode:
+              type: string
+            destinationStationCode:
+              type: string
+            serviceDateDhaka:
+              $ref: "#/components/schemas/DhakaDate"
+            departureAtUtc:
+              type: string
+              format: date-time
+        passengers:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookingPassenger"
+        version:
+          type: integer
+        createdAtUtc:
+          type: string
+          format: date-time
+        updatedAtUtc:
+          type: string
+          format: date-time
+
+    CancelBookingRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+          maxLength: 500
+        seatIds:
+          type: array
+          description: Optional partial cancellation if approved under TODO(Q-001)
+          items:
+            $ref: "#/components/schemas/Uuid"
+
+    BookingCancelResponse:
+      type: object
+      required: [bookingId, reference, status, cancelledAtUtc, refundIssued, noRefundNotice, releasedSeatIds]
+      properties:
+        bookingId:
+          $ref: "#/components/schemas/Uuid"
+        reference:
+          type: string
+        status:
+          type: string
+          const: cancelled
+        cancelledAtUtc:
+          type: string
+          format: date-time
+        refundIssued:
+          type: boolean
+          const: false
+          description: No monetary refunds in v1 (ADR-0001, FR-007)
+        noRefundNotice:
+          type: string
+        releasedSeatIds:
+          type: array
+          items:
+            $ref: "#/components/schemas/Uuid"
+
+    BookingsSummaryReportResponse:
+      type: object
+      required: [fromDateDhaka, toDateDhaka, totalBookings, confirmedBookings, cancelledBookings, meta]
+      properties:
+        fromDateDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        toDateDhaka:
+          $ref: "#/components/schemas/DhakaDate"
+        totalBookings:
+          type: integer
+          minimum: 0
+        confirmedBookings:
+          type: integer
+          minimum: 0
+        cancelledBookings:
+          type: integer
+          minimum: 0
+        occupancyRate:
+          type: ["number", "null"]
+          description: Additional KPIs pending TODO(Q-010)
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    Operator:
+      type: object
+      required: [id, code, name, status, version, createdAtUtc, updatedAtUtc, archivedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          $ref: "#/components/schemas/CatalogStatus"
+        version:
+          type: integer
+        createdAtUtc:
+          type: string
+          format: date-time
+        updatedAtUtc:
+          type: string
+          format: date-time
+        archivedAtUtc:
+          type: ["string", "null"]
+          format: date-time
+
+    OperatorListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Operator"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateOperatorRequest:
+      type: object
+      additionalProperties: false
+      required: [code, name]
+      properties:
+        code:
+          type: string
+          minLength: 2
+          maxLength: 32
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+
+    UpdateOperatorRequest:
+      type: object
+      additionalProperties: false
+      required: [version]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 160
+        version:
+          type: integer
+          minimum: 1
+
+    OperatorMembership:
+      type: object
+      required: [id, operatorId, userId, staffRole, status, createdAtUtc, updatedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          $ref: "#/components/schemas/Uuid"
+        userId:
+          $ref: "#/components/schemas/Uuid"
+        staffRole:
+          type: string
+          description: TODO(Q-012)
+        status:
+          type: string
+          enum: [active, revoked]
+        createdAtUtc:
+          type: string
+          format: date-time
+        updatedAtUtc:
+          type: string
+          format: date-time
+
+    OperatorMembershipListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/OperatorMembership"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    CreateOperatorMembershipRequest:
+      type: object
+      additionalProperties: false
+      required: [userId, staffRole]
+      properties:
+        userId:
+          $ref: "#/components/schemas/Uuid"
+        staffRole:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: TODO(Q-012)
+
+    UserSummary:
+      type: object
+      required: [id, email, name, role, status, emailVerified, twoFactorEnabled, createdAtUtc, updatedAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        email:
+          type: string
+          format: email
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/UserRole"
+        status:
+          $ref: "#/components/schemas/UserStatus"
+        emailVerified:
+          type: boolean
+        twoFactorEnabled:
+          type: boolean
+          description: TODO(Q-018)
+        createdAtUtc:
+          type: string
+          format: date-time
+        updatedAtUtc:
+          type: string
+          format: date-time
+
+    UserListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserSummary"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    UpdateUserRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          $ref: "#/components/schemas/UserRole"
+
+    AuditEvent:
+      type: object
+      required: [id, operatorId, actorId, actorRole, action, entityType, entityId, correlationId, redactedSummary, occurredAtUtc]
+      properties:
+        id:
+          $ref: "#/components/schemas/Uuid"
+        operatorId:
+          type: ["string", "null"]
+          format: uuid
+        actorId:
+          type: ["string", "null"]
+          format: uuid
+        actorRole:
+          type: string
+        action:
+          type: string
+        entityType:
+          type: string
+        entityId:
+          $ref: "#/components/schemas/Uuid"
+        correlationId:
+          type: string
+        redactedSummary:
+          type: object
+          additionalProperties: true
+        occurredAtUtc:
+          type: string
+          format: date-time
+
+    AuditEventListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AuditEvent"
+        meta:
+          $ref: "#/components/schemas/PaginationMeta"
+
+    JobRunResult:
+      type: object
+      required: [processedCount, succeededCount, failedCount, executedAtUtc]
+      properties:
+        processedCount:
+          type: integer
+          minimum: 0
+        succeededCount:
+          type: integer
+          minimum: 0
+        failedCount:
+          type: integer
+          minimum: 0
+        executedAtUtc:
+          type: string
+          format: date-time
