@@ -1,6 +1,6 @@
 # ADR-0005: Versioned REST API, OpenAPI, and generated client contracts
 
-> **Status:** Proposed · **Date:** 2026-12-11 (updated 2026-12-12) · **Owner:** Architecture / Engineering
+> **Status:** Accepted · **Date:** 2026-12-11 (updated & accepted 2026-12-12) · **Owner:** Architecture / Engineering
 
 ## Context
 The Next.js `client/` app and NestJS `server/` API are maintained and deployed as separate, non-monorepo applications ([ADR-0012](ADR-0012-separate-client-server-and-openapi-contracts.md)) that must stay type-safe, prevent mass assignment or unvalidated inputs, handle network retries safely on bookings/cancellations, and return consistent machine-readable errors.

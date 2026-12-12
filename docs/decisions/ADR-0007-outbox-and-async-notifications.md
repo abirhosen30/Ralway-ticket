@@ -1,6 +1,6 @@
 # ADR-0007: Transactional outbox for asynchronous notifications
 
-> **Status:** Proposed · **Date:** 2026-12-11 · **Owner:** Architecture
+> **Status:** Accepted · **Date:** 2026-12-11 (accepted 2026-12-12) · **Owner:** Architecture
 
 ## Context
 Bookings and cancellations trigger transactional notifications (`FR-008`), but external email/SMS providers can be slow or temporarily unavailable. Calling an external provider inside a MongoDB transaction violates transaction rules and risks rolling back or timing out valid bookings.

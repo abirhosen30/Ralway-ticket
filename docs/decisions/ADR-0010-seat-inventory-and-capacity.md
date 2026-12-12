@@ -1,6 +1,6 @@
 # ADR-0010: Seat inventory model and 100-seat v1 constraint
 
-> **Status:** Proposed · **Date:** 2026-12-11 · **Owner:** Architecture / Product
+> **Status:** Accepted · **Date:** 2026-12-11 (accepted 2026-12-12) · **Owner:** Architecture / Product
 
 ## Context
 V1 specifies **100 seats per train** (`FR-005`, `NFR-012`), while the exact coach/seat/berth layout (`Q-002`) and whether capacity applies per physical train, schedule, or departure (`Q-003`) remain open. Seat availability shown during search/selection can become stale before submission.

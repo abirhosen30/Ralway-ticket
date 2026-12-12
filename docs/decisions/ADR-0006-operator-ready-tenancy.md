@@ -1,6 +1,6 @@
 # ADR-0006: Single-operator v1 with operator-ready tenancy
 
-> **Status:** Proposed · **Date:** 2026-12-11 · **Owner:** Architecture
+> **Status:** Accepted · **Date:** 2026-12-11 (accepted 2026-12-12) · **Owner:** Architecture
 
 ## Context
 V1 serves a single railway operator in Bangladesh, but the platform is intended to grow into multi-operator support without a database or codebase rewrite ([vision.md](../product/vision.md)). Retrofitting tenant isolation after launch is error-prone and risks data leaks.

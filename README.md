@@ -2,8 +2,8 @@
 
 A production-minded railway ticket booking platform for a single railway operator, designed to grow into multi-operator support without a rewrite.
 
-> **Status: Phase 0 — Foundation (documentation only).**
-> No application code, scaffolding, dependencies, or infrastructure have been created yet. Implementation starts only after the foundation is reviewed, blocking open questions are answered, and Phase 1 is explicitly approved.
+> **Status: Phase 1 — Project Skeleton (in progress).**
+> Phase 0 foundation documentation and ADRs (`ADR-0001`–`ADR-0013`) were reconciled and finalized on 2026-12-12. Separate `server/` (NestJS) and `client/` (Next.js) projects are being bootstrapped per [docs/08-development-roadmap.md](docs/08-development-roadmap.md).
 
 ---
 
@@ -113,13 +113,12 @@ See [System Overview](docs/architecture/system-overview.md) and [Data and Consis
 | [Data and Consistency](docs/architecture/data-and-consistency.md) | MongoDB modeling, transactions, indexes, idempotency, audit. |
 | [Non-Functional Requirements](docs/architecture/non-functional-requirements.md) | Performance, availability, security, accessibility, operations targets. |
 | [Engineering Standards](docs/engineering/standards.md) | Coding, API, data, logging, frontend, and documentation standards. |
-| [Security Requirements](docs/engineering/security.md) | Threat model, authentication, authorization, data protection, secure SDLC. |
-| [Testing Strategy](docs/engineering/testing.md) | Test layers, critical tests, environments, CI gates. |
+| [Security & Testing Strategy](docs/07-security-testing.md) | Threat model, authentication, authorization, test layers, critical test cases, CI gates. |
 | [Git and Review](docs/engineering/git-and-review.md) | Branching, commits, pull requests, review checklist, releases. |
 | [Environments and Deployment](docs/operations/environments-and-deployment.md) | Vercel + Atlas deployment, configuration, rollback, backups. |
 | [Observability](docs/operations/observability.md) | Logs, metrics, tracing, health checks, alerts, audit. |
 | [Decision Log](docs/decisions/README.md) | Accepted architectural decisions and their rationale. |
-| [Roadmap](docs/roadmap.md) | Incremental delivery phases and phase gates. |
+| [Roadmap](docs/08-development-roadmap.md) | Incremental delivery phases and phase gates. |
 | [AGENTS.md](AGENTS.md) | Mandatory instructions for AI agents and contributors. |
 
 ---

@@ -1,6 +1,6 @@
 # ADR-0011: Money, time, and identifier conventions
 
-> **Status:** Proposed · **Date:** 2026-12-11 · **Owner:** Architecture
+> **Status:** Accepted · **Date:** 2026-12-11 (accepted 2026-12-12) · **Owner:** Architecture
 
 ## Context
 Financial rounding bugs, timezone ambiguity around overnight/local schedules, and leaked sequential database IDs are common failure modes in booking systems ([data-and-consistency.md](../architecture/data-and-consistency.md#11-money-time-and-identifiers)).

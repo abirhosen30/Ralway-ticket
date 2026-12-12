@@ -12,10 +12,10 @@ This directory is the authoritative documentation for the Railway Ticket Booking
 |---|---|---|
 | Product | [Vision](product/vision.md), [V1 scope and requirements](product/scope-v1.md), [Glossary](product/glossary.md) | Why are we building this, what is in v1, what is explicitly out, and what language do we use? |
 | Architecture | [System overview](architecture/system-overview.md), [Domain model](architecture/domain-model.md), [Data and consistency](architecture/data-and-consistency.md), [Non-functional requirements](architecture/non-functional-requirements.md) | How is the system structured, how do modules interact, how is data protected, and what quality attributes matter? |
-| Engineering | [Standards](engineering/standards.md), [Security](engineering/security.md), [Testing](engineering/testing.md), [Git and review](engineering/git-and-review.md) | How do we write, review, test, and secure changes? |
+| Engineering | [Standards](engineering/standards.md), [Security & testing](07-security-testing.md), [Git and review](engineering/git-and-review.md) | How do we write, review, test, and secure changes? |
 | Operations | [Environments and deployment](operations/environments-and-deployment.md), [Observability](operations/observability.md) | How does the system run, deploy, recover, and report its health? |
 | Decisions | [Decision log](decisions/README.md) | What important decisions were made, why, and what are the consequences? |
-| Delivery | [Roadmap](roadmap.md) | What are the phases, dependencies, and gates? |
+| Delivery | [Roadmap](08-development-roadmap.md) | What are the phases, dependencies, and gates? |
 | Agent contract | [AGENTS.md](../AGENTS.md) | What must AI agents and contributors do before and during a change? |
 
 ---

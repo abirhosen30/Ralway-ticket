@@ -18,13 +18,11 @@ The system must prioritize:
 3. Operability, observability, and recoverability.
 4. Maintainability through explicit boundaries, tests, and documented decisions.
 
-### Current phase: Phase 0 — Foundation
+### Current phase: Phase 1 — Project Skeleton (Active, 2026-12-12)
 
-**HARD STOP:** Do not create application code, project scaffolding, package manifests, dependencies, database collections, infrastructure, CI workflows, or deployment configuration until the project owner explicitly approves Phase 0 and starts Phase 1.
+Phase 0 documentation and ADRs (`ADR-0001`–`ADR-0013`) were reviewed, reconciled, and finalized on 2026-12-12, and the project owner authorized starting Phase 1+ implementation following [docs/08-development-roadmap.md](docs/08-development-roadmap.md).
 
-During Phase 0, only documentation, diagrams, and decision records may be created or changed.
-
-If a request conflicts with this rule, stop and ask the project owner for explicit approval. Do not reinterpret a request as implicit approval to start coding.
+**Ongoing rule:** Do not invent unresolved business rules (`Q-001`–`Q-019`); keep `TODO(Q-xxx)` markers where product rules remain open.
 
 ---
 
@@ -475,14 +473,14 @@ These must be answered before the dependent implementation phase begins. The mas
 
 ### Phase 0 exit checklist
 
-- [ ] Documentation set reviewed and approved.
-- [ ] Blocking open questions answered or explicitly deferred.
-- [ ] Stack, deployment, authentication, and tenancy decisions confirmed.
-- [ ] Non-functional targets reviewed.
-- [ ] Phase 1 scope and exit criteria approved.
-- [ ] Explicit instruction received to begin Phase 1.
+- [x] Documentation set reviewed, reconciled, and finalized (2026-12-12).
+- [x] Blocking open questions inventoried (`Q-001`–`Q-019` in `scope-v1.md`) and explicitly deferred where they do not block Phase 1 foundation.
+- [x] Stack, deployment, authentication, tenancy, and operational defaults confirmed (`ADR-0001`–`ADR-0013`).
+- [x] Non-functional targets reviewed (`docs/architecture/non-functional-requirements.md`).
+- [x] Phase 1 scope and exit criteria approved (`docs/08-development-roadmap.md`).
+- [x] Explicit instruction received to begin Phase 1 (2026-12-12).
 
-**Until every item is checked, the repository remains documentation-only.**
+**Phase 1 — Project Skeleton is now active.** Do not invent business rules for unresolved `TODO(Q-xxx)` items.
 
 ---
 

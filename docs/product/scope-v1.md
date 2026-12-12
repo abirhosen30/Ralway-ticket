@@ -356,6 +356,7 @@ The following questions are unresolved. **Do not invent answers.** An answer bec
 | Q-016 | Is real-time seat availability required, or is request-time revalidation acceptable? | UX expectations, architecture, serverless limits | Product/Architecture | Yes for search/seat UI | Open |
 | Q-017 | When is multi-operator support expected, and what isolation/onboarding requirements apply? | Tenancy depth, roadmap | Business | No for v1 | Open |
 | Q-018 | Are email verification, password reset, and MFA for privileged roles required in v1? | Auth flow, email provider, security | Product/Security | Yes (FR-001, FR-011) | Open |
+| Q-019 | What happens to existing confirmed bookings if staff cancels or reschedules a `bookable` trip? | Trip disruption flow, bulk cancellation, notifications | Product/Operations | Yes (FR-003, FR-007) | Open |
 
 ### Question handling
 

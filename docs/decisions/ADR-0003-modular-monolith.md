@@ -1,6 +1,6 @@
 # ADR-0003: Modular monolith API architecture
 
-> **Status:** Proposed · **Date:** 2026-12-11 · **Owner:** Architecture
+> **Status:** Accepted · **Date:** 2026-12-11 (accepted 2026-12-12) · **Owner:** Architecture
 
 ## Context
 The API must handle tightly coupled transactional invariants (booking creation, seat allocation, audit, and outbox writes) while remaining maintainable as modules grow (`identity`, `operators`, `passengers`, `catalog`, `scheduling`, `inventory`, `bookings`, `notifications`, `reporting`, `audit`, `platform`).

@@ -120,13 +120,13 @@ The following must commit atomically:
 
 ### 5.1 Database constraint
 
-Create a **partial unique index** on `seat_allocations`:
+Create a **multikey partial unique index** on `seat_allocations`:
 
-- Key: `{ tripId: 1, seatId: 1 }`
+- Key: `{ tripId: 1, seatId: 1, legIndexes: 1 }`
 - Unique: `true`
-- Partial filter: only documents with the active status (for example `{ status: "active" }`)
+- Partial filter: `{ status: { $in: ["held", "active"] } }`
 
-This guarantees that even if two requests pass the application-level availability check, only one active allocation can exist for a trip/seat pair.
+Whole-trip bookings use `legIndexes: [0]`; segment-based bookings (if approved under `Q-005`) expand `legIndexes: [fromStopSequence .. toStopSequence - 1]`. This guarantees that even if two requests pass the application-level availability check, no overlapping allocation can exist for a trip/seat/leg.
 
 ### 5.2 Transactional recheck
 

@@ -9,8 +9,7 @@ Related documents:
 - [AGENTS.md](../../AGENTS.md)
 - [System Overview](../architecture/system-overview.md)
 - [Data and Consistency](../architecture/data-and-consistency.md)
-- [Security Requirements](security.md)
-- [Testing Strategy](testing.md)
+- [Security & Testing Strategy](../07-security-testing.md)
 
 ---
 
