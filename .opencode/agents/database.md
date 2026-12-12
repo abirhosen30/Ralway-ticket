@@ -4,10 +4,10 @@ mode: subagent
 permission:
   edit:
     "*": deny
-    "server/src/**/infrastructure/**/*": allow
-    "server/src/migrations/**/*": allow
-    "server/scripts/**/*": allow
-    "docs/04-database-design.md": allow
+    "server/src/**/infrastructure/**/*": ask
+    "server/src/migrations/**/*": ask
+    "server/scripts/**/*": ask
+    "docs/04-database-design.md": ask
   bash:
     "*": ask
   webfetch: deny

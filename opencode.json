@@ -1,0 +1,71 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    "AGENTS.md"
+  ],
+  "default_agent": "build",
+  "permission": {
+    "read": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "**/.env": "deny",
+      "**/.env.*": "deny",
+      "*.env.example": "allow",
+      "**/.env.example": "allow"
+    },
+    "edit": {
+      "*": "allow",
+      "*.env": "deny",
+      "*.env.*": "deny",
+      "**/.env": "deny",
+      "**/.env.*": "deny",
+      "*.env.example": "allow",
+      "**/.env.example": "allow"
+    },
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "npm test*": "allow",
+      "npm run test*": "allow",
+      "npm run lint*": "allow",
+      "npm run typecheck*": "allow",
+      "npm install*": "ask",
+      "npm i *": "ask",
+      "npm uninstall*": "ask",
+      "npm update*": "ask",
+      "npm pkg *": "ask",
+      "npx *": "ask",
+      "vercel *": "ask",
+      "npx vercel*": "ask",
+      "rm *": "ask",
+      "del *": "ask",
+      "rmdir *": "ask",
+      "Remove-Item *": "ask",
+      "git reset *": "ask",
+      "git clean *": "ask",
+      "git push *": "ask",
+      "cat *.env*": "deny",
+      "type *.env*": "deny",
+      "Get-Content *.env*": "deny",
+      "printenv*": "deny"
+    }
+  },
+  "agent": {
+    "build": {
+      "mode": "primary",
+      "permission": {
+        "task": {
+          "*": "deny",
+          "backend": "allow",
+          "frontend": "allow",
+          "database": "allow",
+          "reviewer": "allow",
+          "security": "allow"
+        }
+      }
+    }
+  }
+}
