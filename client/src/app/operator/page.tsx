@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { apiFetch, ApiClientError } from '@/lib/api-client';
+import { formatDhakaDateTime } from '@/lib/format';
 
 interface BookingsSummaryReport {
   readonly fromDateDhaka: string;
@@ -13,12 +14,98 @@ interface BookingsSummaryReport {
   readonly occupancyRate: number | null;
 }
 
+interface StationItem {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly city: string;
+  readonly status: string;
+}
+
+interface StaffTripItem {
+  readonly id: string;
+  readonly trainCode: string;
+  readonly trainName: string;
+  readonly serviceDateDhaka: string;
+  readonly departureAtUtc: string;
+  readonly status: string;
+}
+
 export default function OperatorConsolePage() {
   const [fromDateDhaka, setFromDateDhaka] = useState('2026-12-01');
   const [toDateDhaka, setToDateDhaka] = useState('2026-12-10');
   const [report, setReport] = useState<BookingsSummaryReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const [stations, setStations] = useState<readonly StationItem[]>([]);
+  const [trips, setTrips] = useState<readonly StaffTripItem[]>([]);
+  const [stationCode, setStationCode] = useState('');
+  const [stationName, setStationName] = useState('');
+  const [stationCity, setStationCity] = useState('');
+  const [catalogMsg, setCatalogMsg] = useState<string | null>(null);
+  const [catalogErr, setCatalogErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiFetch<{ readonly data: readonly StationItem[] }>('/api/v1/stations?limit=50'),
+      apiFetch<{ readonly data: readonly StaffTripItem[] }>('/api/v1/staff/trips?limit=20'),
+    ])
+      .then(([stRes, trRes]) => {
+        if (!active) return;
+        setStations(stRes.data ?? []);
+        setTrips(trRes.data ?? []);
+      })
+      .catch(() => {
+        // Handled when operator interacts or is unauthenticated
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function handleCreateStation(event: FormEvent) {
+    event.preventDefault();
+    setCatalogMsg(null);
+    setCatalogErr(null);
+    try {
+      const created = await apiFetch<StationItem>('/api/v1/stations', {
+        method: 'POST',
+        body: JSON.stringify({
+          code: stationCode.trim(),
+          name: stationName.trim(),
+          city: stationCity.trim(),
+        }),
+      });
+      setStations((prev) => [...prev, created]);
+      setStationCode('');
+      setStationName('');
+      setStationCity('');
+      setCatalogMsg(`Station ${created.code} created.`);
+    } catch (err) {
+      setCatalogErr(
+        err instanceof ApiClientError ? err.problem.detail : 'Unable to create station.',
+      );
+    }
+  }
+
+  async function handlePublishTrip(tripId: string) {
+    setCatalogMsg(null);
+    setCatalogErr(null);
+    try {
+      const updated = await apiFetch<StaffTripItem>(`/api/v1/trips/${tripId}/publish`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setTrips((prev) => prev.map((t) => (t.id === tripId ? updated : t)));
+      setCatalogMsg(`Trip ${updated.trainCode} (${updated.serviceDateDhaka}) published.`);
+    } catch (err) {
+      setCatalogErr(
+        err instanceof ApiClientError ? err.problem.detail : 'Unable to publish trip.',
+      );
+    }
+  }
 
   async function handleRunReport(event: FormEvent) {
     event.preventDefault();
@@ -112,6 +199,116 @@ export default function OperatorConsolePage() {
               </li>
             </ul>
           </div>
+        )}
+
+        <h2 style={{ fontSize: '1.05rem', marginTop: '1.25rem', marginBottom: '0.5rem' }}>
+          Stations ({stations.length})
+        </h2>
+        <form
+          onSubmit={(e) => void handleCreateStation(e)}
+          style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end', marginBottom: '0.75rem' }}
+        >
+          <div>
+            <label htmlFor="station-code" style={{ display: 'block', fontSize: '0.88rem' }}>
+              Code
+            </label>
+            <input
+              id="station-code"
+              type="text"
+              value={stationCode}
+              onChange={(e) => setStationCode(e.target.value)}
+              placeholder="DAC"
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="station-name" style={{ display: 'block', fontSize: '0.88rem' }}>
+              Name
+            </label>
+            <input
+              id="station-name"
+              type="text"
+              value={stationName}
+              onChange={(e) => setStationName(e.target.value)}
+              placeholder="Kamalapur"
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="station-city" style={{ display: 'block', fontSize: '0.88rem' }}>
+              City
+            </label>
+            <input
+              id="station-city"
+              type="text"
+              value={stationCity}
+              onChange={(e) => setStationCity(e.target.value)}
+              placeholder="Dhaka"
+              required
+            />
+          </div>
+          <button type="submit" className="btn-primary">
+            Add Station
+          </button>
+        </form>
+
+        {catalogMsg && (
+          <div role="status" style={{ color: '#14532d', marginBottom: '0.75rem' }}>
+            {catalogMsg}
+          </div>
+        )}
+        {catalogErr && (
+          <div className="alert-error" role="alert" style={{ marginBottom: '0.75rem' }}>
+            {catalogErr}
+          </div>
+        )}
+
+        {stations.length > 0 && (
+          <ul style={{ paddingLeft: '1.25rem', marginBottom: '1rem' }}>
+            {stations.map((s) => (
+              <li key={s.id}>
+                <code>{s.code}</code> — {s.name} ({s.city}) [{s.status}]
+              </li>
+            ))}
+          </ul>
+        )}
+
+        <h2 style={{ fontSize: '1.05rem', marginTop: '1.25rem', marginBottom: '0.5rem' }}>
+          Scheduled Trips ({trips.length})
+        </h2>
+        {trips.length === 0 ? (
+          <p style={{ color: '#4b5c56', marginBottom: '1rem' }}>No operator trips loaded.</p>
+        ) : (
+          <ul style={{ listStyle: 'none', padding: 0, display: 'grid', gap: '0.5rem', marginBottom: '1rem' }}>
+            {trips.map((trip) => (
+              <li
+                key={trip.id}
+                style={{
+                  border: '1px solid #d7e1dc',
+                  borderRadius: '8px',
+                  padding: '0.65rem 0.9rem',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: '0.75rem',
+                }}
+              >
+                <span>
+                  <strong>{trip.trainName}</strong> ({trip.trainCode}) ·{' '}
+                  {formatDhakaDateTime(trip.departureAtUtc)} · <code>{trip.status}</code>
+                </span>
+                {trip.status === 'draft' && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => void handlePublishTrip(trip.id)}
+                  >
+                    Publish
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
         )}
 
         <p>

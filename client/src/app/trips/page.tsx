@@ -1,14 +1,7 @@
 import Link from 'next/link';
+import { TripsSearchResults } from '@/components/TripsSearchResults';
 
-export default function TripsPage({
-  searchParams,
-}: {
-  searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
-  return <TripsContent searchParams={searchParams} />;
-}
-
-async function TripsContent({
+export default async function TripsPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -25,11 +18,16 @@ async function TripsContent({
       <article className="step-card">
         <h1>Scheduled Trips</h1>
         {origin && destination && date ? (
-          <p>
-            Search: <strong>{origin}</strong> to <strong>{destination}</strong> on{' '}
-            <strong>{date}</strong> (Asia/Dhaka). Live results connect once the backend
-            scheduling API is deployed and running.
-          </p>
+          <div style={{ marginTop: '0.75rem' }}>
+            <p style={{ color: '#4b5c56', marginBottom: '1rem' }}>
+              Date: <strong>{date}</strong> (Asia/Dhaka)
+            </p>
+            <TripsSearchResults
+              originStationId={origin}
+              destinationStationId={destination}
+              serviceDateDhaka={date}
+            />
+          </div>
         ) : (
           <p>Select an origin, destination, and Dhaka travel date to view available trips.</p>
         )}

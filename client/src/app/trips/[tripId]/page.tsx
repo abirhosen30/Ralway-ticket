@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { InteractiveSeatMap } from '@/components/InteractiveSeatMap';
+import { TripSeatMapClient } from '@/components/TripSeatMapClient';
 
 export default async function TripDetailPage({
   params,
@@ -19,7 +19,7 @@ export default async function TripDetailPage({
           Seat availability is advisory until booking submission. No online payment is
           required in v1.
         </p>
-        <InteractiveSeatMap coaches={[]} />
+        <TripSeatMapClient tripId={tripId} />
       </article>
     </section>
   );

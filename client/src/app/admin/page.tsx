@@ -13,10 +13,23 @@ interface AuditEvent {
   readonly createdAtUtc?: string;
 }
 
+interface OperatorItem {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly status: string;
+}
+
 export default function AdminConsolePage() {
   const [events, setEvents] = useState<readonly AuditEvent[]>([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
+
+  const [operators, setOperators] = useState<readonly OperatorItem[]>([]);
+  const [opCode, setOpCode] = useState('');
+  const [opName, setOpName] = useState('');
+  const [opMsg, setOpMsg] = useState<string | null>(null);
+  const [opErr, setOpErr] = useState<string | null>(null);
 
   const [targetUserId, setTargetUserId] = useState('');
   const [targetRole, setTargetRole] = useState<'passenger' | 'operator' | 'admin'>('operator');
@@ -26,11 +39,11 @@ export default function AdminConsolePage() {
 
   useEffect(() => {
     let active = true;
-    apiFetch<{ readonly items?: readonly AuditEvent[] }>(
+    apiFetch<{ readonly items?: readonly AuditEvent[]; readonly data?: readonly AuditEvent[] }>(
       '/api/v1/admin/audit-events?limit=20',
     )
       .then((res) => {
-        if (active) setEvents(res.items ?? []);
+        if (active) setEvents(res.data ?? res.items ?? []);
       })
       .catch((err) => {
         if (!active) return;
@@ -43,10 +56,38 @@ export default function AdminConsolePage() {
       .finally(() => {
         if (active) setLoadingEvents(false);
       });
+
+    apiFetch<{ readonly data: readonly OperatorItem[] }>('/api/v1/admin/operators?limit=50')
+      .then((res) => {
+        if (active) setOperators(res.data ?? []);
+      })
+      .catch(() => {
+        // Non-admin or unauthenticated
+      });
     return () => {
       active = false;
     };
   }, []);
+
+  async function handleCreateOperator(event: FormEvent) {
+    event.preventDefault();
+    setOpMsg(null);
+    setOpErr(null);
+    try {
+      const created = await apiFetch<OperatorItem>('/api/v1/admin/operators', {
+        method: 'POST',
+        body: JSON.stringify({ code: opCode.trim(), name: opName.trim() }),
+      });
+      setOperators((prev) => [created, ...prev]);
+      setOpCode('');
+      setOpName('');
+      setOpMsg(`Created operator ${created.code} (${created.id}).`);
+    } catch (err) {
+      setOpErr(
+        err instanceof ApiClientError ? err.problem.detail : 'Unable to create operator.',
+      );
+    }
+  }
 
   async function handleRoleUpdate(event: FormEvent) {
     event.preventDefault();
@@ -80,6 +121,63 @@ export default function AdminConsolePage() {
           Manage railway operators, user roles (with last-admin protection), and
           immutable <code>audit_events</code> (FR-010, FR-011).
         </p>
+
+        <h2 style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>
+          Railway Operators ({operators.length})
+        </h2>
+        <form
+          onSubmit={(e) => void handleCreateOperator(e)}
+          style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end', marginBottom: '1rem' }}
+        >
+          <div>
+            <label htmlFor="op-code" style={{ display: 'block', fontSize: '0.88rem' }}>
+              Code
+            </label>
+            <input
+              id="op-code"
+              type="text"
+              value={opCode}
+              onChange={(e) => setOpCode(e.target.value)}
+              placeholder="BR"
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="op-name" style={{ display: 'block', fontSize: '0.88rem' }}>
+              Operator Name
+            </label>
+            <input
+              id="op-name"
+              type="text"
+              value={opName}
+              onChange={(e) => setOpName(e.target.value)}
+              placeholder="Bangladesh Railway"
+              required
+            />
+          </div>
+          <button type="submit" className="btn-primary">
+            Create Operator
+          </button>
+        </form>
+        {opMsg && (
+          <div role="status" style={{ marginBottom: '0.75rem', color: '#14532d' }}>
+            {opMsg}
+          </div>
+        )}
+        {opErr && (
+          <div className="alert-error" role="alert" style={{ marginBottom: '0.75rem' }}>
+            {opErr}
+          </div>
+        )}
+        {operators.length > 0 && (
+          <ul style={{ paddingLeft: '1.25rem', marginBottom: '1.25rem' }}>
+            {operators.map((op) => (
+              <li key={op.id}>
+                <code>{op.code}</code> — {op.name} [{op.status}]
+              </li>
+            ))}
+          </ul>
+        )}
 
         <h2 style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>
           Update User Role

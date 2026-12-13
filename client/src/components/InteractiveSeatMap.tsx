@@ -19,8 +19,10 @@ export interface SeatMapCoach {
 
 export function InteractiveSeatMap({
   coaches,
+  onSelectionChange,
 }: {
   readonly coaches: readonly SeatMapCoach[];
+  readonly onSelectionChange?: (seatIds: readonly string[]) => void;
 }) {
   const [activeCoachId, setActiveCoachId] = useState(coaches[0]?.coachId ?? '');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -37,6 +39,7 @@ export function InteractiveSeatMap({
       ? selectedIds.filter((id) => id !== seat.seatId)
       : [...selectedIds, seat.seatId];
     setSelectedIds(next);
+    onSelectionChange?.(next);
     setAnnouncement(
       alreadySelected
         ? `Removed coach ${coachCode} seat ${seat.seatNumber}. ${next.length} selected.`
