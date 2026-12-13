@@ -1,8 +1,12 @@
 import { timingSafeEqual } from 'crypto';
-import { Controller, Headers, HttpCode, Inject, Post } from '@nestjs/common';
+import { Controller, Headers, HttpCode, Inject, Optional, Post } from '@nestjs/common';
 import { UnauthorizedError } from '../../../shared/errors';
 import { Public } from '../../identity/api/roles.decorator';
 import { APP_ENV, AppEnv } from '../config/env.schema';
+import {
+  OUTBOX_DISPATCHER,
+  type OutboxDispatcherPort,
+} from './mongo-outbox-dispatcher.adapter';
 
 function constantTimeEquals(a: string, b: string): boolean {
   const bufA = Buffer.from(a);
@@ -15,12 +19,17 @@ function constantTimeEquals(a: string, b: string): boolean {
 
 @Controller('internal/jobs')
 export class InternalJobsController {
-  constructor(@Inject(APP_ENV) private readonly env: AppEnv) {}
+  constructor(
+    @Inject(APP_ENV) private readonly env: AppEnv,
+    @Optional()
+    @Inject(OUTBOX_DISPATCHER)
+    private readonly outboxDispatcher?: OutboxDispatcherPort,
+  ) {}
 
   @Public()
   @Post('notifications/dispatch')
   @HttpCode(200)
-  dispatchPendingNotifications(
+  async dispatchPendingNotifications(
     @Headers('authorization') authorization: string | undefined,
   ) {
     const expected = `Bearer ${this.env.CRON_SECRET}`;
@@ -31,7 +40,10 @@ export class InternalJobsController {
       );
     }
 
-    // TODO(Q-008): Claim pending notification_outbox records via findOneAndUpdate and dispatch.
+    if (this.outboxDispatcher) {
+      return this.outboxDispatcher.dispatchPending(20);
+    }
+
     return {
       processedCount: 0,
       succeededCount: 0,

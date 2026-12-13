@@ -1,4 +1,4 @@
-import { Controller, Get, Query, Req } from '@nestjs/common';
+import { Controller, Get, Inject, Optional, Query, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { MalformedRequestError, ValidationError } from '../../shared/errors';
 import { isValidDhakaDate } from '../../shared/time';
@@ -8,6 +8,7 @@ import {
   assertAuthenticated,
   resolveScopedOperatorId,
 } from '../identity/domain/auth-context';
+import { REPORTS_STORE, type ReportsStorePort } from './mongo-reports.adapter';
 
 const MAX_REPORT_DAYS = 31;
 
@@ -22,9 +23,15 @@ const reportQuerySchema = z
 
 @Controller('reports')
 export class ReportsController {
+  constructor(
+    @Optional()
+    @Inject(REPORTS_STORE)
+    private readonly reportsStore?: ReportsStorePort,
+  ) {}
+
   @Roles('operator', 'admin')
   @Get('bookings-summary')
-  getBookingsSummary(
+  async getBookingsSummary(
     @Req() req: AuthenticatedRequest,
     @Query() query: Record<string, unknown>,
   ) {
@@ -53,16 +60,22 @@ export class ReportsController {
       );
     }
 
-    if (actor.role === 'operator') {
-      resolveScopedOperatorId(actor, operatorId);
-    }
+    const scopedOperatorId =
+      actor.role === 'operator' ? resolveScopedOperatorId(actor, operatorId) : operatorId;
+
+    const summary = this.reportsStore
+      ? await this.reportsStore.getBookingsSummary({
+          fromDateDhaka,
+          toDateDhaka,
+          operatorId: scopedOperatorId,
+        })
+      : { totalBookings: 0, confirmedBookings: 0, cancelledBookings: 0 };
 
     return {
       fromDateDhaka,
       toDateDhaka,
-      totalBookings: 0,
-      confirmedBookings: 0,
-      cancelledBookings: 0,
+      ...summary,
+      // TODO(Q-010): Define occupancyRate denominator and additional KPIs.
       occupancyRate: null,
       meta: { limit, nextCursor: null, hasMore: false },
     };
