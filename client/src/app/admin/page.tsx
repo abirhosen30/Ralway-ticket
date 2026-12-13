@@ -31,6 +31,11 @@ export default function AdminConsolePage() {
   const [opMsg, setOpMsg] = useState<string | null>(null);
   const [opErr, setOpErr] = useState<string | null>(null);
 
+  const [memberOpId, setMemberOpId] = useState('');
+  const [memberUserId, setMemberUserId] = useState('');
+  const [memberMsg, setMemberMsg] = useState<string | null>(null);
+  const [memberErr, setMemberErr] = useState<string | null>(null);
+
   const [targetUserId, setTargetUserId] = useState('');
   const [targetRole, setTargetRole] = useState<'passenger' | 'operator' | 'admin'>('operator');
   const [roleStatus, setRoleStatus] = useState<string | null>(null);
@@ -85,6 +90,27 @@ export default function AdminConsolePage() {
     } catch (err) {
       setOpErr(
         err instanceof ApiClientError ? err.problem.detail : 'Unable to create operator.',
+      );
+    }
+  }
+
+  async function handleAssignMembership(event: FormEvent) {
+    event.preventDefault();
+    setMemberMsg(null);
+    setMemberErr(null);
+    try {
+      const created = await apiFetch<{ id: string }>(
+        `/api/v1/admin/operators/${memberOpId.trim()}/memberships`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ userId: memberUserId.trim() }),
+        },
+      );
+      setMemberMsg(`Assigned membership ${created.id} to operator.`);
+      setMemberUserId('');
+    } catch (err) {
+      setMemberErr(
+        err instanceof ApiClientError ? err.problem.detail : 'Unable to assign membership.',
       );
     }
   }
@@ -173,10 +199,58 @@ export default function AdminConsolePage() {
           <ul style={{ paddingLeft: '1.25rem', marginBottom: '1.25rem' }}>
             {operators.map((op) => (
               <li key={op.id}>
-                <code>{op.code}</code> — {op.name} [{op.status}]
+                <code>{op.code}</code> — {op.name} [{op.status}] (<code>{op.id}</code>)
               </li>
             ))}
           </ul>
+        )}
+
+        <h2 style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>
+          Assign Operator Membership
+        </h2>
+        <form
+          onSubmit={(e) => void handleAssignMembership(e)}
+          style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', alignItems: 'end', marginBottom: '1rem' }}
+        >
+          <div>
+            <label htmlFor="mem-op-id" style={{ display: 'block', fontSize: '0.88rem' }}>
+              Operator ID (UUID)
+            </label>
+            <input
+              id="mem-op-id"
+              type="text"
+              value={memberOpId}
+              onChange={(e) => setMemberOpId(e.target.value)}
+              placeholder="UUID"
+              required
+            />
+          </div>
+          <div>
+            <label htmlFor="mem-user-id" style={{ display: 'block', fontSize: '0.88rem' }}>
+              Staff User ID (UUID)
+            </label>
+            <input
+              id="mem-user-id"
+              type="text"
+              value={memberUserId}
+              onChange={(e) => setMemberUserId(e.target.value)}
+              placeholder="UUID"
+              required
+            />
+          </div>
+          <button type="submit" className="btn-primary">
+            Assign Staff
+          </button>
+        </form>
+        {memberMsg && (
+          <div role="status" style={{ marginBottom: '0.75rem', color: '#14532d' }}>
+            {memberMsg}
+          </div>
+        )}
+        {memberErr && (
+          <div className="alert-error" role="alert" style={{ marginBottom: '0.75rem' }}>
+            {memberErr}
+          </div>
         )}
 
         <h2 style={{ fontSize: '1.05rem', marginBottom: '0.5rem' }}>

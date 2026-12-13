@@ -2,6 +2,11 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
+import {
+  OperatorCatalogPanels,
+  type RouteItem,
+  type TrainItem,
+} from '@/components/OperatorCatalogPanels';
 import { apiFetch, ApiClientError } from '@/lib/api-client';
 import { formatDhakaDateTime } from '@/lib/format';
 
@@ -39,6 +44,8 @@ export default function OperatorConsolePage() {
   const [error, setError] = useState<string | null>(null);
 
   const [stations, setStations] = useState<readonly StationItem[]>([]);
+  const [trains, setTrains] = useState<readonly TrainItem[]>([]);
+  const [routes, setRoutes] = useState<readonly RouteItem[]>([]);
   const [trips, setTrips] = useState<readonly StaffTripItem[]>([]);
   const [stationCode, setStationCode] = useState('');
   const [stationName, setStationName] = useState('');
@@ -50,11 +57,15 @@ export default function OperatorConsolePage() {
     let active = true;
     Promise.all([
       apiFetch<{ readonly data: readonly StationItem[] }>('/api/v1/stations?limit=50'),
+      apiFetch<{ readonly data: readonly TrainItem[] }>('/api/v1/trains?limit=50'),
+      apiFetch<{ readonly data: readonly RouteItem[] }>('/api/v1/routes?limit=50'),
       apiFetch<{ readonly data: readonly StaffTripItem[] }>('/api/v1/staff/trips?limit=20'),
     ])
-      .then(([stRes, trRes]) => {
+      .then(([stRes, trnRes, rtRes, trRes]) => {
         if (!active) return;
         setStations(stRes.data ?? []);
+        setTrains(trnRes.data ?? []);
+        setRoutes(rtRes.data ?? []);
         setTrips(trRes.data ?? []);
       })
       .catch(() => {
@@ -267,11 +278,23 @@ export default function OperatorConsolePage() {
           <ul style={{ paddingLeft: '1.25rem', marginBottom: '1rem' }}>
             {stations.map((s) => (
               <li key={s.id}>
-                <code>{s.code}</code> — {s.name} ({s.city}) [{s.status}]
+                <code>{s.code}</code> — {s.name} ({s.city}) [{s.status}] [<code>{s.id}</code>]
               </li>
             ))}
           </ul>
         )}
+
+        <OperatorCatalogPanels
+          trains={trains}
+          routes={routes}
+          onTrainCreated={(t) => setTrains((prev) => [...prev, t])}
+          onRouteCreated={(r) => setRoutes((prev) => [...prev, r])}
+          onTripCreated={() => {
+            void apiFetch<{ readonly data: readonly StaffTripItem[] }>('/api/v1/staff/trips?limit=20')
+              .then((res) => setTrips(res.data ?? []))
+              .catch(() => undefined);
+          }}
+        />
 
         <h2 style={{ fontSize: '1.05rem', marginTop: '1.25rem', marginBottom: '0.5rem' }}>
           Scheduled Trips ({trips.length})

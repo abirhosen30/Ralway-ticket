@@ -1,3 +1,5 @@
+import { existsSync } from 'fs';
+import { resolve } from 'path';
 import { z } from 'zod';
 
 /**
@@ -24,8 +26,15 @@ export type AppEnv = z.infer<typeof envSchema> & {
   readonly allowedOrigins: readonly string[];
 };
 
-export function parseEnv(raw: NodeJS.ProcessEnv = process.env): AppEnv {
-  const parsed = envSchema.safeParse(raw);
+export function parseEnv(raw?: NodeJS.ProcessEnv): AppEnv {
+  if (!raw && process.env.NODE_ENV !== 'production' && process.env.NODE_ENV !== 'test') {
+    const envPath = resolve(process.cwd(), '.env');
+    if (existsSync(envPath) && typeof process.loadEnvFile === 'function') {
+      process.loadEnvFile(envPath);
+    }
+  }
+  const source = raw ?? process.env;
+  const parsed = envSchema.safeParse(source);
   if (!parsed.success) {
     const details = parsed.error.issues
       .map((issue) => `${issue.path.join('.')}: ${issue.message}`)
