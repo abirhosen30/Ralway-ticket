@@ -1,12 +1,23 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Inject, Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import mongoose from 'mongoose';
-import { AppEnv } from '../config/env.schema';
+import { APP_ENV, AppEnv } from '../config/env.schema';
 import { ReadinessProbe } from '../health/health.service';
 import { getOrCreateMongoConnection } from './mongo-connection';
 
 @Injectable()
-export class MongooseService implements ReadinessProbe, OnModuleDestroy {
-  constructor(private readonly env: AppEnv) {}
+export class MongooseService implements ReadinessProbe, OnModuleInit, OnModuleDestroy {
+  constructor(@Inject(APP_ENV) private readonly env: AppEnv) {}
+
+  async onModuleInit(): Promise<void> {
+    if (this.env.NODE_ENV === 'test') {
+      return;
+    }
+    await this.connect();
+  }
+
+  getMongoose(): typeof mongoose {
+    return mongoose;
+  }
 
   async connect(): Promise<typeof mongoose> {
     await getOrCreateMongoConnection(mongoose, {

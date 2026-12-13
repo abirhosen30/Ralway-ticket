@@ -9,7 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "lint": "next lint",
+    "lint": "eslint src",
     "codegen:api": "openapi-typescript ../docs/openapi.yaml -o src/lib/api-types.generated.ts"
   },
   "dependencies": {
@@ -23,6 +23,8 @@
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.1",
     "@types/react-dom": "^19.0.2",
+    "eslint": "^10.17.0",
+    "eslint-config-next": "^16.5.1",
     "openapi-typescript": "^7.6.1",
     "typescript": "^5.7.2",
     "vitest": "^4.0.0"
