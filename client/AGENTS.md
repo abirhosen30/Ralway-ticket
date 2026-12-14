@@ -1,7 +1,7 @@
 # client/AGENTS.md
 
 > **Scope:** Frontend application (`client/`) — Next.js (App Router, React, TypeScript `strict: true`, `npm`, separate Vercel deployment).
-> **Root contract:** Always follow [../AGENTS.md](../AGENTS.md) first (including the **Phase 0 hard stop**, `TODO(Q-xxx)` non-invention policy, and `ADR-0001` no-payment v1 scope).
+> **Root contract:** Always follow [../AGENTS.md](../AGENTS.md) first (including the active **Phase 1** scope, `TODO(Q-xxx)` non-invention policy, and `ADR-0001` no-payment v1 scope).
 
 ---
 
