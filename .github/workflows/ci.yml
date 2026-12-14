@@ -37,6 +37,11 @@ jobs:
       - run: npm test
       - run: npm run test:e2e
       - run: npm run build
+      - name: Integration tests (real MongoDB replica set when configured)
+        run: npm run test:integration
+        env:
+          MONGODB_INTEGRATION_URI: ${{ secrets.MONGODB_INTEGRATION_URI }}
+          MONGODB_INTEGRATION_DB_NAME: ${{ secrets.MONGODB_INTEGRATION_DB_NAME }}
       - name: Dependency audit (non-blocking; breaking fixes tracked separately)
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
