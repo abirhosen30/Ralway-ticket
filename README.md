@@ -149,9 +149,9 @@ This layout is a target, not a set of generated files. It is created in Phase 1 
 **Current status (2026-12-14):**
 
 - **Phase 0:** Complete (docs/ADRs reviewed; blocking `Q-001`–`Q-019` inventoried/deferred where not Phase-1 blockers).
-- **Phase 1 (active):** Mostly complete — separate `server/` + `client/` scaffolds, CI, typed env/config, health probes, Better Auth wiring, OpenAPI-generated client types, and baseline tests/typecheck are in place. Rate limiting is now wired (Mongo atomic counter adapter; `/api/auth` middleware + booking create/cancel + trip search/seat-map guards) and CI now includes a gitleaks secret-scan gate. Remaining hardening: extend/verify rate-limit coverage, address dependency audit findings (breaking upgrades needed), and add replica-set integration evidence/CI job.
+- **Phase 1 (active):** Mostly complete (~92%) — separate `server/` + `client/` scaffolds, CI, typed env/config, health probes, Better Auth wiring, OpenAPI-generated client types, and baseline tests/typecheck are in place. Rate limiting is wired (Mongo atomic counter adapter; `/api/auth` middleware + booking create/cancel + trip search/seat-map guards) with unit/HTTP 429 tests; CI includes a gitleaks secret-scan gate; safe server audit fixes applied. Remaining hardening: extend/verify rate-limit coverage, resolve remaining dependency audit findings that require breaking upgrades, and add replica-set integration evidence/CI job.
 - **Phases 2–4:** Partially implemented (catalog/scheduling/search/booking/cancel/reporting/admin/outbox code and UI exist), but several items remain gated by unresolved `TODO(Q-xxx)` business rules and unverified runtime evidence (real replica-set concurrency/load, Playwright+axe E2E).
-- **Phase 5:** Started (security headers/guards/tests/runbook docs present); launch gates remain open.
+- **Phase 5:** Started (~28%) (security headers/guards/tests/runbook docs present; secret scan + rate-limit tests added); launch gates remain open.
 
 **Immediate next steps:**
 
