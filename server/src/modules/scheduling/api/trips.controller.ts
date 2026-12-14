@@ -1,8 +1,9 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { z } from 'zod';
 import { MalformedRequestError } from '../../../shared/errors';
 import { isUuid } from '../../../shared/id';
 import { Public } from '../../identity/api/roles.decorator';
+import { RateLimit, RateLimitGuard } from '../../platform/security/rate-limit.guard';
 import { TripsService } from '../application/trips.service';
 
 const searchTripsQuerySchema = z
@@ -29,6 +30,8 @@ export class TripsController {
 
   @Public()
   @Get()
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'trip-search', limit: 60, windowSeconds: 60 })
   async searchTrips(@Query() query: Record<string, unknown>) {
     const parsed = searchTripsQuerySchema.safeParse(query);
     if (!parsed.success) {
@@ -57,6 +60,8 @@ export class TripsController {
 
   @Public()
   @Get(':tripId/seats')
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'trip-seat-map', limit: 120, windowSeconds: 60 })
   async getTripSeatMap(
     @Param('tripId') tripId: string,
     @Query() query: Record<string, unknown>,

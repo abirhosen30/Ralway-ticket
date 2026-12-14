@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import type { Db } from 'mongodb';
+import type { Mongoose } from 'mongoose';
+import { UnavailableError } from '../../../shared/errors';
 import { RateLimiterPort, RateLimitResult } from './rate-limiter.port';
 
 /**
@@ -8,20 +9,24 @@ import { RateLimiterPort, RateLimitResult } from './rate-limiter.port';
  */
 @Injectable()
 export class MongoRateLimiterAdapter implements RateLimiterPort {
-  constructor(private readonly db: Db) {}
+  constructor(private readonly mongoose: Mongoose) {}
 
   async consume(
     key: string,
     limit: number,
     windowSeconds: number,
   ): Promise<RateLimitResult> {
+    const db = this.mongoose.connection.db;
+    if (!db) {
+      throw new UnavailableError('SERVICE_UNAVAILABLE', 'Database connection is not ready.');
+    }
     const nowMs = Date.now();
     const windowMs = windowSeconds * 1000;
     const windowBucket = Math.floor(nowMs / windowMs);
     const bucketKey = `${key}:${windowBucket}`;
     const expiresAt = new Date((windowBucket + 1) * windowMs);
 
-    const collection = this.db.collection<{
+    const collection = db.collection<{
       _id: string;
       count: number;
       expiresAt: Date;

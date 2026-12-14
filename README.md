@@ -149,7 +149,7 @@ This layout is a target, not a set of generated files. It is created in Phase 1 
 **Current status (2026-12-14):**
 
 - **Phase 0:** Complete (docs/ADRs reviewed; blocking `Q-001`–`Q-019` inventoried/deferred where not Phase-1 blockers).
-- **Phase 1 (active):** Mostly complete — separate `server/` + `client/` scaffolds, CI, typed env/config, health probes, Better Auth wiring, OpenAPI-generated client types, and baseline tests/typecheck are in place. Remaining hardening: wire rate limiting on abuse-prone paths and add missing CI gates (secret scan/audit/replica-set integration evidence).
+- **Phase 1 (active):** Mostly complete — separate `server/` + `client/` scaffolds, CI, typed env/config, health probes, Better Auth wiring, OpenAPI-generated client types, and baseline tests/typecheck are in place. Rate limiting is now wired (Mongo atomic counter adapter; `/api/auth` middleware + booking create/cancel + trip search/seat-map guards). Remaining hardening: extend/verify rate-limit coverage and add missing CI gates (secret scan/audit/replica-set integration evidence).
 - **Phases 2–4:** Partially implemented (catalog/scheduling/search/booking/cancel/reporting/admin/outbox code and UI exist), but several items remain gated by unresolved `TODO(Q-xxx)` business rules and unverified runtime evidence (real replica-set concurrency/load, Playwright+axe E2E).
 - **Phase 5:** Started (security headers/guards/tests/runbook docs present); launch gates remain open.
 

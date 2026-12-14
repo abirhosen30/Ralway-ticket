@@ -8,12 +8,14 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import { z } from 'zod';
 import { MalformedRequestError } from '../../../shared/errors';
 import { isUuid } from '../../../shared/id';
 import type { AuthenticatedRequest } from '../../identity/api/auth.guard';
 import { assertAuthenticated } from '../../identity/domain/auth-context';
+import { RateLimit, RateLimitGuard } from '../../platform/security/rate-limit.guard';
 import { BookingsService } from '../application/bookings.service';
 
 const createBookingSchema = z
@@ -57,6 +59,8 @@ export class BookingsController {
   constructor(private readonly bookingsService: BookingsService) {}
 
   @Post()
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'booking-create', limit: 10, windowSeconds: 60 })
   async createBooking(
     @Req() req: AuthenticatedRequest,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -108,6 +112,8 @@ export class BookingsController {
 
   @Post(':bookingId/cancel')
   @HttpCode(200)
+  @UseGuards(RateLimitGuard)
+  @RateLimit({ name: 'booking-cancel', limit: 20, windowSeconds: 60 })
   async cancelBooking(
     @Req() req: AuthenticatedRequest,
     @Param('bookingId') bookingId: string,
