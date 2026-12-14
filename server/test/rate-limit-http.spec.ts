@@ -1,8 +1,7 @@
 import { Controller, Get, INestApplication, UseGuards } from '@nestjs/common';
-import { APP_GUARD, Reflector } from '@nestjs/core';
+import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
-import { DomainError } from '../src/shared/errors';
 import { ProblemDetailsFilter } from '../src/modules/platform/http/problem-details.filter';
 import { JsonLoggerService } from '../src/modules/platform/logging/json-logger.service';
 import { RateLimit, RateLimitGuard } from '../src/modules/platform/security/rate-limit.guard';

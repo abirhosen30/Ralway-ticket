@@ -1,6 +1,7 @@
+import type { ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DomainError } from '../src/shared/errors';
-import { RateLimit, RateLimitGuard } from '../src/modules/platform/security/rate-limit.guard';
+import { RateLimitGuard } from '../src/modules/platform/security/rate-limit.guard';
 
 function makeContext(headers: Record<string, string> = {}, ip = '127.0.0.1') {
   const resHeaders: Record<string, string> = {};
@@ -15,7 +16,7 @@ function makeContext(headers: Record<string, string> = {}, ip = '127.0.0.1') {
       getHandler: () => function handler() {},
       getClass: () => class Test {},
       switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
-    } as any,
+    } as unknown as ExecutionContext,
     resHeaders,
   };
 }
