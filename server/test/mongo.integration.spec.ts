@@ -127,9 +127,13 @@ describeIf('MongoDB replica-set integration (real DB)', () => {
       passengers: [{ seatId, fullName: 'Integration Passenger', identityFields: {} }],
     };
 
+    const actorA = makeActor();
+    const actorB = makeActor();
+    const keyA = `idem-${generateUuidV7()}`;
+    const keyB = `idem-${generateUuidV7()}`;
     const results = await Promise.allSettled([
-      service.createBooking(makeActor(), `idem-${generateUuidV7()}`, input),
-      service.createBooking(makeActor(), `idem-${generateUuidV7()}`, input),
+      service.createBooking(actorA, keyA, input),
+      service.createBooking(actorB, keyB, input),
     ]);
 
     type CreateResult = Awaited<ReturnType<BookingsService['createBooking']>>;
@@ -147,10 +151,20 @@ describeIf('MongoDB replica-set integration (real DB)', () => {
       code: 'INVENTORY_SEAT_ALREADY_ALLOCATED',
     });
 
-    const activeAllocations = await db
-      .collection('seat_allocations')
-      .find({ tripId, seatId, status: { $in: ['held', 'active'] } })
-      .toArray();
-    expect(activeAllocations).toHaveLength(1);
+    const activeAllocationFilter = { tripId, seatId, status: { $in: ['held', 'active'] } };
+    expect(
+      await db.collection('seat_allocations').find(activeAllocationFilter).toArray(),
+    ).toHaveLength(1);
+
+    // Replaying the winner's idempotency key returns the same booking and allocates no extra seat.
+    const winnerActor = results[0]?.status === 'fulfilled' ? actorA : actorB;
+    const winnerKey = results[0]?.status === 'fulfilled' ? keyA : keyB;
+    const winnerBookingId = fulfilled[0]?.value.body.id;
+    const replay = await service.createBooking(winnerActor, winnerKey, input);
+    expect(replay.status).toBe(201);
+    expect(replay.body.id).toBe(winnerBookingId);
+    expect(
+      await db.collection('seat_allocations').find(activeAllocationFilter).toArray(),
+    ).toHaveLength(1);
   });
 });
