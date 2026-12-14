@@ -1,6 +1,16 @@
 # Production Release Readiness & Operational Runbook (`T-504`)
 
-> **Status:** Pre-Launch Audit · **Last updated:** 2026-12-12 · **Related:** [AGENTS.md](../AGENTS.md) · [07-security-testing.md](07-security-testing.md) · [08-development-roadmap.md](08-development-roadmap.md) · [Environments & Deployment](operations/environments-and-deployment.md) · [Observability](operations/observability.md)
+> **Status:** Pre-Launch Audit (in progress) · **Last updated:** 2026-12-14 · **Related:** [AGENTS.md](../AGENTS.md) · [07-security-testing.md](07-security-testing.md) · [08-development-roadmap.md](08-development-roadmap.md) · [Environments & Deployment](operations/environments-and-deployment.md) · [Observability](operations/observability.md)
+
+## Progress update (2026-12-14)
+
+- **Phase 0:** 100% complete (docs/ADRs finalized; `Q-001..Q-019` inventoried/deferred).
+- **Phase 1 (active):** ~93% complete. Baseline rate limiting wired (Mongo atomic counter; `/api/auth` middleware + booking create/cancel + trip search/seat-map guards) with unit/HTTP 429 tests. CI now includes gitleaks secret scan and non-blocking dependency-audit visibility. Safe `server/` audit fixes applied.
+- **Phase 2:** ~75% partial (catalog/scheduling/operators/staff UI present; business-rule-gated items remain).
+- **Phase 3:** ~70% partial (search/seat-map/booking/cancel flows present; real replica-set concurrency/idempotency evidence still required).
+- **Phase 4:** ~60% partial (outbox/cron dispatch/reports/admin/audit present; provider/KPI/hold/permission decisions gated by `Q-xxx`).
+- **Phase 5:** ~28% started (security baseline + runbook; launch gates pending).
+- **Verification this session:** `server` typecheck + Jest passing; `client` typecheck + Vitest passing. Not run: live MongoDB replica-set integration/load, Playwright+axe E2E, restore drill.
 
 ---
 
