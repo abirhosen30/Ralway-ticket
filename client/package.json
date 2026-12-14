@@ -9,6 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "verify": "npm run lint && npm run typecheck && npm test && npm run build",
     "lint": "eslint src",
     "codegen:api": "openapi-typescript ../docs/openapi.yaml -o src/lib/api-types.generated.ts"
   },
