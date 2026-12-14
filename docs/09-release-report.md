@@ -9,8 +9,8 @@
 - **Phase 2:** ~75% partial (catalog/scheduling/operators/staff UI present; business-rule-gated items remain).
 - **Phase 3:** ~75% partial (search/seat-map/booking/cancel flows present; real-Mongo integration harness proves a single-seat allocation winner under two concurrent `BookingsService.createBooking` calls, partial-unique-index E11000 behavior, and idempotent replay returning the same booking with no extra allocation; real run evidence still needs to be captured from CI/local replica set).
 - **Phase 4:** ~60% partial (outbox/cron dispatch/reports/admin/audit present; provider/KPI/hold/permission decisions gated by `Q-xxx`).
-- **Phase 5:** ~34% started (security baseline + runbook; launch gates pending).
-- **Verification this session:** `server` typecheck + Jest passing; `client` typecheck + Vitest passing; integration harness skips safely when no replica-set URI is configured. Not run locally: Docker/real MongoDB replica set (Docker unavailable in this environment), Playwright+axe E2E, restore drill.
+- **Phase 5:** ~35% started (security baseline + runbook; local `npm run verify` preflight added to both projects; launch gates pending).
+- **Verification this session:** `npm run verify` passing in both `server/` (37 passed, 2 integration skipped) and `client/` (8 passed, production build OK); integration harness skips safely when no replica-set URI is configured. Not run locally: Docker/real MongoDB replica set (Docker unavailable in this environment), Playwright+axe E2E, restore drill.
 
 ---
 
