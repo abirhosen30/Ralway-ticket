@@ -37,6 +37,9 @@ jobs:
       - run: npm test
       - run: npm run test:e2e
       - run: npm run build
+      - name: Dependency audit (non-blocking; breaking fixes tracked separately)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
 
   client:
     name: Client (Next.js Web)
@@ -58,3 +61,6 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - name: Dependency audit (non-blocking; breaking fixes tracked separately)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
