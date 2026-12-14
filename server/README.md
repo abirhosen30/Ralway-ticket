@@ -13,6 +13,13 @@ Independent NestJS (Express adapter) modular-monolith REST API for the Railway T
 npm install
 npm run typecheck
 npm test
+npm run test:e2e
+npm run test:integration   # requires MONGODB_INTEGRATION_URI (real replica set); skips when unset
 npm run build
 npm run start:dev
 ```
+
+## Notes
+
+- Booking/seat-allocation integrity requires a real MongoDB replica set for transaction + unique-index verification.
+- `npm run test:integration` is intentionally skip-safe when `MONGODB_INTEGRATION_URI` is not configured.
