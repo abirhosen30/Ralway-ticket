@@ -30,19 +30,19 @@ This directory is the authoritative documentation for the Railway Ticket Booking
 4. [V1 scope and requirements](product/scope-v1.md)
 5. [System overview](architecture/system-overview.md)
 6. [Engineering standards](engineering/standards.md)
-7. [Security requirements](engineering/security.md)
+7. [Security & testing](07-security-testing.md)
 8. [Decision log](decisions/README.md)
 
 ### Product owner
 
 1. [Vision](product/vision.md)
 2. [V1 scope and requirements](product/scope-v1.md) — especially the open questions.
-3. [Roadmap](roadmap.md)
+3. [Roadmap](08-development-roadmap.md)
 4. Relevant ADRs.
 
 ### Security reviewer
 
-1. [Security requirements](engineering/security.md)
+1. [Security & testing](07-security-testing.md)
 2. [Data and consistency](architecture/data-and-consistency.md)
 3. [System overview](architecture/system-overview.md)
 4. [ADR-0013: Better Auth, JWT, and RBAC](decisions/ADR-0013-better-auth-jwt-and-rbac.md)

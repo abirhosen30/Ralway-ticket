@@ -146,21 +146,19 @@ This layout is a target, not a set of generated files. It is created in Phase 1 
 
 ## Current phase and next steps
 
-**Phase 0 is complete when:**
+**Current status (2026-12-14):**
 
-1. This documentation set is reviewed and approved.
-2. The blocking open questions in [scope-v1.md](docs/product/scope-v1.md#open-questions) are answered or explicitly deferred.
-3. The stack, deployment, and security decisions in the decision log are confirmed.
-4. Phase 1 (project skeleton) is explicitly approved.
+- **Phase 0:** Complete (docs/ADRs reviewed; blocking `Q-001`–`Q-019` inventoried/deferred where not Phase-1 blockers).
+- **Phase 1 (active):** Mostly complete — separate `server/` + `client/` scaffolds, CI, typed env/config, health probes, Better Auth wiring, OpenAPI-generated client types, and baseline tests/typecheck are in place. Remaining hardening: wire rate limiting on abuse-prone paths and add missing CI gates (secret scan/audit/replica-set integration evidence).
+- **Phases 2–4:** Partially implemented (catalog/scheduling/search/booking/cancel/reporting/admin/outbox code and UI exist), but several items remain gated by unresolved `TODO(Q-xxx)` business rules and unverified runtime evidence (real replica-set concurrency/load, Playwright+axe E2E).
+- **Phase 5:** Started (security headers/guards/tests/runbook docs present); launch gates remain open.
 
-**No application code will be generated before those conditions are met.**
+**Immediate next steps:**
 
-The immediate next steps are:
-
-1. Review the open questions, starting with seat layout, fare rules, cancellation policy, and notification channels.
-2. Confirm the proposed non-functional targets.
-3. Approve the documentation set.
-4. Start Phase 1 with repository initialization, CI, configuration, health checks, and the module skeleton.
+1. Close Phase 1 hardening gaps (rate limiting wiring + CI/security gates) and keep OpenAPI/client types in sync.
+2. Run/record verification against a real MongoDB replica set (booking concurrency/idempotency/indexes).
+3. Resolve blocking product rules (`Q-001`–`Q-012`, etc.) before replacing placeholders (fare/reference/hold/identity/notification/report rules).
+4. Execute Phase 5 gates: full security matrix, Playwright+axe E2E, backup/PITR restore drill, observability checks.
 
 ---
 
@@ -188,7 +186,7 @@ The immediate next steps are:
 | 4 | Notifications, reporting, and audit visibility | Transactional notifications and operator reports work |
 | 5 | Hardening and launch: security review, load tests, backups, runbooks | Production readiness checklist signed off |
 
-See [Roadmap](docs/roadmap.md) for deliverables, dependencies, and exit criteria.
+See [Roadmap](docs/08-development-roadmap.md) for deliverables, dependencies, and exit criteria.
 
 ---
 

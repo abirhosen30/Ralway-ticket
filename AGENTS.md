@@ -43,7 +43,7 @@ If two authoritative sources conflict, **stop and ask**. Do not silently choose 
 
 - A significant architectural change requires a **new ADR**. Do not rewrite an accepted ADR; supersede it.
 - A business-rule change requires product-owner approval and an update to the scope/requirements document.
-- A security-relevant change requires review against [`docs/engineering/security.md`](docs/engineering/security.md).
+- A security-relevant change requires review against [`docs/07-security-testing.md`](docs/07-security-testing.md).
 - Documentation updates are part of the definition of done, not optional cleanup.
 
 ---
@@ -341,7 +341,7 @@ See [`docs/architecture/data-and-consistency.md`](docs/architecture/data-and-con
 
 ## 10. Security requirements (MUST)
 
-Full details are in [`docs/engineering/security.md`](docs/engineering/security.md). At minimum:
+Full details are in [`docs/07-security-testing.md`](docs/07-security-testing.md). At minimum:
 
 - **Deny by default.** Every non-public endpoint requires authentication and explicit authorization.
 - Enforce authorization in the service/application layer, not only in the UI or route guards.
@@ -366,7 +366,7 @@ Full details are in [`docs/engineering/security.md`](docs/engineering/security.m
 
 ## 11. Testing requirements
 
-Full details are in [`docs/engineering/testing.md`](docs/engineering/testing.md). At minimum:
+Full details are in [`docs/07-security-testing.md`](docs/07-security-testing.md). At minimum:
 
 - Every behavior change includes tests.
 - Critical domain invariants have unit tests.
