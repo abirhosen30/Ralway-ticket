@@ -5,12 +5,12 @@
 ## Progress update (2026-12-14)
 
 - **Phase 0:** 100% complete (docs/ADRs finalized; `Q-001..Q-019` inventoried/deferred).
-- **Phase 1 (active):** ~93% complete. Baseline rate limiting wired (Mongo atomic counter; `/api/auth` middleware + booking create/cancel + trip search/seat-map guards) with unit/HTTP 429 tests. CI now includes gitleaks secret scan and non-blocking dependency-audit visibility. Safe `server/` audit fixes applied.
+- **Phase 1 (active):** ~95% complete. Baseline rate limiting wired (Mongo atomic counter; `/api/auth` middleware + booking create/cancel + trip search/seat-map guards) with unit/HTTP 429 tests. CI now includes gitleaks secret scan, non-blocking dependency-audit visibility, and an ephemeral real MongoDB replica-set integration job (`npm run test:integration`); local `server/docker-compose.mongo.yml` harness added. Safe `server/` audit fixes applied.
 - **Phase 2:** ~75% partial (catalog/scheduling/operators/staff UI present; business-rule-gated items remain).
-- **Phase 3:** ~70% partial (search/seat-map/booking/cancel flows present; real replica-set concurrency/idempotency evidence still required).
+- **Phase 3:** ~72% partial (search/seat-map/booking/cancel flows present; real-Mongo seat-conflict integration harness added, but real run evidence still needs to be captured from CI/local replica set).
 - **Phase 4:** ~60% partial (outbox/cron dispatch/reports/admin/audit present; provider/KPI/hold/permission decisions gated by `Q-xxx`).
-- **Phase 5:** ~28% started (security baseline + runbook; launch gates pending).
-- **Verification this session:** `server` typecheck + Jest passing; `client` typecheck + Vitest passing. Not run: live MongoDB replica-set integration/load, Playwright+axe E2E, restore drill.
+- **Phase 5:** ~32% started (security baseline + runbook; launch gates pending).
+- **Verification this session:** `server` typecheck + Jest passing; `client` typecheck + Vitest passing; integration harness skips safely when no replica-set URI is configured. Not run locally: Docker/real MongoDB replica set (Docker unavailable in this environment), Playwright+axe E2E, restore drill.
 
 ---
 
