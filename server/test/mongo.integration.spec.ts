@@ -1,5 +1,9 @@
 import mongoose from 'mongoose';
+import { ConflictError } from '../src/shared/errors';
 import { generateUuidV7 } from '../src/shared/id';
+import { AuthenticatedActor } from '../src/modules/identity/domain/auth-context';
+import { BookingsService } from '../src/modules/bookings/application/bookings.service';
+import { MongoBookingStoreAdapter } from '../src/modules/bookings/infrastructure/mongo-booking-store.adapter';
 
 const uri = process.env.MONGODB_INTEGRATION_URI;
 const dbName = process.env.MONGODB_INTEGRATION_DB_NAME ?? `railway_it_${Date.now()}`;
@@ -27,7 +31,7 @@ describeIf('MongoDB replica-set integration (real DB)', () => {
     }
   });
 
-  it('rejects conflicting active seat allocations (transaction + partial unique index)', async () => {
+  it('rejects conflicting raw active allocations via the partial unique index (E11000)', async () => {
     const db = mongoose.connection.db;
     if (!db) throw new Error('db unavailable');
     const tripId = generateUuidV7();
@@ -45,13 +49,21 @@ describeIf('MongoDB replica-set integration (real DB)', () => {
       releasedAtUtc: null,
     };
 
-    await db.collection('seat_allocations').insertOne({ _id: generateUuidV7(), ...common, bookingId: generateUuidV7() } as never);
+    await db.collection('seat_allocations').insertOne({
+      _id: generateUuidV7(),
+      ...common,
+      bookingId: generateUuidV7(),
+    } as never);
 
     await expect(
-      db.collection('seat_allocations').insertOne({ _id: generateUuidV7(), ...common, bookingId: generateUuidV7() } as never),
+      db.collection('seat_allocations').insertOne({
+        _id: generateUuidV7(),
+        ...common,
+        bookingId: generateUuidV7(),
+      } as never),
     ).rejects.toMatchObject({ code: 11000 });
 
-    // released allocation should not conflict
+    // A released allocation must not conflict with an active one.
     await expect(
       db.collection('seat_allocations').insertOne({
         _id: generateUuidV7(),
@@ -60,5 +72,85 @@ describeIf('MongoDB replica-set integration (real DB)', () => {
         bookingId: generateUuidV7(),
       } as never),
     ).resolves.toBeTruthy();
+  });
+
+  it('allows only one of two concurrent bookings for the same seat (service + ACID transaction)', async () => {
+    const db = mongoose.connection.db;
+    if (!db) throw new Error('db unavailable');
+
+    const operatorId = generateUuidV7();
+    const trainId = generateUuidV7();
+    const tripId = generateUuidV7();
+    const coachId = generateUuidV7();
+    const seatId = generateUuidV7();
+
+    await db.collection('trips').insertOne({
+      _id: tripId,
+      operatorId,
+      trainId,
+      trainCode: 'T-TEST',
+      trainName: 'Integration Test Train',
+      serviceDateDhaka: '2026-12-20',
+      departureAtUtc: new Date('2026-12-20T02:00:00.000Z'),
+      status: 'bookable',
+      stops: [
+        { sequence: 0, stationCode: 'AAA' },
+        { sequence: 1, stationCode: 'BBB' },
+      ],
+    } as never);
+    await db.collection('coaches').insertOne({
+      _id: coachId,
+      trainId,
+      code: 'A',
+    } as never);
+    await db.collection('seats').insertOne({
+      _id: seatId,
+      trainId,
+      coachId,
+      seatNumber: '01',
+      status: 'active',
+    } as never);
+
+    const store = new MongoBookingStoreAdapter(mongoose);
+    const service = new BookingsService(store);
+
+    const makeActor = (): AuthenticatedActor => ({
+      userId: generateUuidV7(),
+      role: 'passenger',
+      operatorId: null,
+    });
+    const input = {
+      tripId,
+      fromStopSequence: 0,
+      toStopSequence: 1,
+      seatIds: [seatId],
+      passengers: [{ seatId, fullName: 'Integration Passenger', identityFields: {} }],
+    };
+
+    const results = await Promise.allSettled([
+      service.createBooking(makeActor(), `idem-${generateUuidV7()}`, input),
+      service.createBooking(makeActor(), `idem-${generateUuidV7()}`, input),
+    ]);
+
+    type CreateResult = Awaited<ReturnType<BookingsService['createBooking']>>;
+    const fulfilled = results.filter(
+      (r): r is PromiseFulfilledResult<CreateResult> => r.status === 'fulfilled',
+    );
+    const rejected = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected');
+
+    expect(fulfilled).toHaveLength(1);
+    expect(fulfilled[0]?.value.status).toBe(201);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0]?.reason).toBeInstanceOf(ConflictError);
+    expect(rejected[0]?.reason).toMatchObject({
+      status: 409,
+      code: 'INVENTORY_SEAT_ALREADY_ALLOCATED',
+    });
+
+    const activeAllocations = await db
+      .collection('seat_allocations')
+      .find({ tripId, seatId, status: { $in: ['held', 'active'] } })
+      .toArray();
+    expect(activeAllocations).toHaveLength(1);
   });
 });
