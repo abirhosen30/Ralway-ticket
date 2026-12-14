@@ -27,4 +27,16 @@ describe('auth rate limit middleware', () => {
     expect(res.body).toEqual({ ok: true });
     expect(res.headers['x-ratelimit-remaining']).toBe('9');
   });
+
+  it('returns 503 problem details when limiter fails', async () => {
+    const app = express();
+    app.use('/api/auth', createAuthRateLimitMiddleware({
+      consume: async () => { throw new Error('db down'); },
+    }));
+    app.get('/api/auth/get-session', (_req, res) => res.json({ ok: true }));
+
+    const res = await request(app).get('/api/auth/get-session').expect(503);
+    expect(res.headers['content-type']).toContain('application/problem+json');
+    expect(res.body).toMatchObject({ status: 503, code: 'SERVICE_UNAVAILABLE' });
+  });
 });
