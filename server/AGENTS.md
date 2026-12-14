@@ -1,7 +1,7 @@
 # server/AGENTS.md
 
 > **Scope:** Backend API (`server/`) — NestJS (Express adapter, TypeScript `strict: true`, `npm`, Better Auth, Mongoose + MongoDB Atlas, separate Vercel deployment).
-> **Root contract:** Always follow [../AGENTS.md](../AGENTS.md) first (including the **Phase 0 hard stop**, `TODO(Q-xxx)` non-invention policy, and `ADR-0001` no-payment v1 scope).
+> **Root contract:** Always follow [../AGENTS.md](../AGENTS.md) first (including current phase/status, `TODO(Q-xxx)` non-invention policy, and `ADR-0001` no-payment v1 scope).
 
 ---
 
