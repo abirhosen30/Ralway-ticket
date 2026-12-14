@@ -37,11 +37,17 @@ jobs:
       - run: npm test
       - run: npm run test:e2e
       - run: npm run build
-      - name: Integration tests (real MongoDB replica set when configured)
+      - name: Start MongoDB replica set (integration)
+        run: |
+          docker run -d --name mongo-rs -p 27017:27017 mongo:7 --replSet rs0 --bind_ip_all
+          for i in {1..30}; do docker exec mongo-rs mongosh --quiet --eval "db.adminCommand('ping').ok" && break; sleep 2; done
+          docker exec mongo-rs mongosh --quiet --eval "try{rs.status().ok}catch(e){rs.initiate({_id:'rs0',members:[{_id:0,host:'127.0.0.1:27017'}]})}" || true
+          for i in {1..30}; do docker exec mongo-rs mongosh --quiet --eval "db.hello().isWritablePrimary" | grep -q true && break; sleep 2; done
+      - name: Integration tests (real MongoDB replica set)
         run: npm run test:integration
         env:
-          MONGODB_INTEGRATION_URI: ${{ secrets.MONGODB_INTEGRATION_URI }}
-          MONGODB_INTEGRATION_DB_NAME: ${{ secrets.MONGODB_INTEGRATION_DB_NAME }}
+          MONGODB_INTEGRATION_URI: mongodb://127.0.0.1:27017/?replicaSet=rs0&directConnection=true
+          MONGODB_INTEGRATION_DB_NAME: railway_ci
       - name: Dependency audit (non-blocking; breaking fixes tracked separately)
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
