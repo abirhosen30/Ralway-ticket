@@ -1,10 +1,10 @@
 # Development Roadmap — Railway Ticket Booking System (v1)
 
-> **Status:** Proposed for approval · **Role:** Senior Engineering Manager · **Last updated:** 2026-12-12
+> **Status:** Active execution (living roadmap) · **Role:** Senior Engineering Manager · **Last updated:** 2026-12-14
 >
 > **Authoritative references:** [AGENTS.md](../AGENTS.md) · [README.md](../README.md) · [V1 Scope](product/scope-v1.md) · [SRS (01-requirements.md)](01-requirements.md) · [Business Logic (02-business-logic.md)](02-business-logic.md) · [Architecture (03-architecture.md)](03-architecture.md) · [Database Design (04-database-design.md)](04-database-design.md) · [API Design (05-api-design.md)](05-api-design.md) · [OpenAPI 3.1](openapi.yaml) · [UI/UX Design (06-ui-ux-design.md)](06-ui-ux-design.md) · [Security & Testing (07-security-testing.md)](07-security-testing.md) · [Decision Log](decisions/README.md)
 
-> **Phase 0 Gate Notice:** Per [AGENTS.md](../AGENTS.md#1-mission-and-current-phase), the project is currently in **Phase 0 — Foundation (documentation only)**. No application code, `package.json`, or infrastructure scaffolding may start until Phase 0 exit criteria are approved and Phase 1 is explicitly authorized. Tasks dependent on unresolved `Q-xxx` business rules remain gated until answered.
+> **Current status (2026-12-14):** Phase 0 is complete. **Phase 1 is the active contract phase** and is mostly implemented (separate `server/` + `client/`, CI, typed env/config, health probes, Better Auth wiring, OpenAPI client codegen path). The codebase also contains partial Phase 2–4 implementation (catalog/scheduling/search/booking/cancel/reporting/admin/outbox/UI), and Phase 5 hardening artifacts have started. Items depending on unresolved `Q-001`–`Q-019` remain gated; do not invent business rules (`TODO(Q-xxx)` stays until resolved). Runtime verification gaps remain (real MongoDB replica-set concurrency/index/load evidence, Playwright+axe E2E, restore drill).
 
 ---
 
