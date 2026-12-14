@@ -9,8 +9,8 @@
 - **Phase 2:** ~75% partial (catalog/scheduling/operators/staff UI present; business-rule-gated items remain).
 - **Phase 3:** ~75% partial (search/seat-map/booking/cancel flows present; real-Mongo integration harness proves a single-seat allocation winner under two concurrent `BookingsService.createBooking` calls, partial-unique-index E11000 behavior, and idempotent replay returning the same booking with no extra allocation; real run evidence still needs to be captured from CI/local replica set).
 - **Phase 4:** ~60% partial (outbox/cron dispatch/reports/admin/audit present; provider/KPI/hold/permission decisions gated by `Q-xxx`).
-- **Phase 5:** ~35% started (security baseline + runbook; local `npm run verify` preflight added to both projects; launch gates pending).
-- **Verification this session:** `npm run verify` passing in both `server/` (37 passed, 2 integration skipped) and `client/` (8 passed, production build OK); integration harness skips safely when no replica-set URI is configured. Not run locally: Docker/real MongoDB replica set (Docker unavailable in this environment), Playwright+axe E2E, restore drill.
+- **Phase 5:** ~38% started (security baseline + runbook; local `npm run verify` preflight added to both projects; Playwright + axe E2E scaffold and CI gate added for keyboard search + WCAG 2.1 AA public pages; launch gates pending).
+- **Verification this session:** `npm run verify` passing in both `server/` (37 passed, 2 integration skipped) and `client/` (8 passed, production build OK); integration harness skips safely when no replica-set URI is configured; new E2E specs typecheck and lint clean. Not yet run locally: Playwright+axe E2E (Chromium install in progress), Docker/real MongoDB replica set (Docker unavailable in this environment), restore drill. Authenticated passenger/staff E2E journeys still need `server/` + Atlas.
 
 ---
 
