@@ -11,6 +11,7 @@ Independent Next.js (App Router, React, TypeScript) web client for the Railway T
 
 ```bash
 npm install
+npm run verify     # lint + typecheck + unit tests + build (local mirror of core CI gates)
 npm run typecheck
 npm test
 npm run build

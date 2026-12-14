@@ -11,6 +11,7 @@ Independent NestJS (Express adapter) modular-monolith REST API for the Railway T
 
 ```bash
 npm install
+npm run verify     # lint + typecheck + unit tests + build (local mirror of core CI gates)
 npm run typecheck
 npm test
 npm run test:e2e
