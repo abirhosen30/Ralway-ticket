@@ -19,6 +19,14 @@ npm run build
 npm run start:dev
 ```
 
+## Local MongoDB replica set (integration evidence)
+
+```bash
+docker compose -f docker-compose.mongo.yml up -d
+# wait for rs0 init, then:
+# PowerShell: $env:MONGODB_INTEGRATION_URI='mongodb://localhost:27017/?replicaSet=rs0'; npm run test:integration
+```
+
 ## Notes
 
 - Booking/seat-allocation integrity requires a real MongoDB replica set for transaction + unique-index verification.
